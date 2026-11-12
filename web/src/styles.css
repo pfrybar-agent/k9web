@@ -29,9 +29,9 @@
   --flash-info: #add8e6;
   --flash-warn: #ffa500;
   --flash-err: #ff4500;
-  --prompt-border: #1e90ff;
+  --prompt-border: #5fd7d7; /* k9s command prompt: aqua border */
   --prompt-fg: #ffffff;
-  --ghost: #555555;
+  --ghost: #1e90ff; /* autocomplete suggestion, blue like k9s */
   --match-bg: #3a3a00;
   --match-cur-bg: #7a6a00;
   --yaml-key: #4682b4;

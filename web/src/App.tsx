@@ -321,6 +321,19 @@ export default function App() {
     <AppCtx.Provider value={app}>
       <div className="app">
         <Header app={app} bindings={topBindings} namespaceBindings={top?.spec.kind === 'table'} />
+        {prompt && (
+          <Prompt
+            mode={prompt}
+            resources={resources}
+            initial={prompt === 'filter' ? (top?.filter ?? '') : ''}
+            onCancel={() => setPrompt(null)}
+            onSubmit={(v) => {
+              setPrompt(null);
+              if (prompt === 'cmd') runCommand(v);
+              else if (top) setFilterFor(top.id, v);
+            }}
+          />
+        )}
         <div className="body">
           {stack.map((s, i) => {
             const active = i === stack.length - 1;
@@ -340,19 +353,6 @@ export default function App() {
           {!stack.length && <div className="loading">Loading cluster resources…</div>}
           {help && <Help bindings={topBindings} onClose={() => setHelp(false)} />}
         </div>
-        {prompt && (
-          <Prompt
-            mode={prompt}
-            resources={resources}
-            initial={prompt === 'filter' ? (top?.filter ?? '') : ''}
-            onCancel={() => setPrompt(null)}
-            onSubmit={(v) => {
-              setPrompt(null);
-              if (prompt === 'cmd') runCommand(v);
-              else if (top) setFilterFor(top.id, v);
-            }}
-          />
-        )}
         <div className="footer">
           <div className="crumbs">
             {crumbs.map((c, i) => (
