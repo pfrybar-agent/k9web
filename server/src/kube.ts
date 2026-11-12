@@ -10,7 +10,9 @@ base.loadFromDefault();
 export function contexts() {
   return {
     current: base.getCurrentContext(),
-    contexts: base.getContexts().map((c) => ({ name: c.name, cluster: c.cluster, user: c.user, namespace: c.namespace })),
+    contexts: base
+      .getContexts()
+      .map((c) => ({ name: c.name, cluster: c.cluster, user: c.user, namespace: c.namespace })),
   };
 }
 
@@ -30,7 +32,11 @@ export function kc(ctx?: string): k8s.KubeConfig {
 }
 
 export class HttpError extends Error {
-  constructor(public status: number, message: string, public body?: unknown) {
+  constructor(
+    public status: number,
+    message: string,
+    public body?: unknown,
+  ) {
     super(message);
   }
 }
@@ -71,7 +77,10 @@ export async function kstream(ctx: string | undefined, r: KReq): Promise<http.In
 }
 
 /** Raw request, buffered. Throws HttpError on non-2xx with the k8s Status message. */
-export async function kraw(ctx: string | undefined, r: KReq): Promise<{ status: number; text: string; contentType: string }> {
+export async function kraw(
+  ctx: string | undefined,
+  r: KReq,
+): Promise<{ status: number; text: string; contentType: string }> {
   const res = await kstream(ctx, r);
   const chunks: Buffer[] = [];
   for await (const c of res) chunks.push(c as Buffer);

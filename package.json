@@ -8,7 +8,9 @@
     "dev:web": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
     "start": "NODE_ENV=production tsx server/src/index.ts",
-    "typecheck": "tsc -p server && tsc -p web"
+    "typecheck": "tsc -p server && tsc -p web",
+    "format": "prettier --write server/src web/src",
+    "format:check": "prettier --check server/src web/src"
   },
   "dependencies": {
     "@kubernetes/client-node": "^2.0.2",
@@ -26,6 +28,7 @@
     "@vitejs/plugin-react": "^6.3.0",
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
+    "prettier": "^3.10.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "typescript": "^7.0.2",

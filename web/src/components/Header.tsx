@@ -21,13 +21,29 @@ export default function Header({ app, bindings }: { app: AppApi; bindings: Bindi
   return (
     <div className="header">
       <div className="info">
-        <div><span className="lbl">Context:</span> <span className="val">{i?.context ?? app.ctx}</span></div>
-        <div><span className="lbl">Cluster:</span> <span className="val">{i?.cluster ?? '…'}</span></div>
-        <div><span className="lbl">User:</span> <span className="val">{i?.user ?? '…'}</span></div>
-        <div><span className="lbl">K9web Rev:</span> <span className="val">v{VERSION}</span></div>
-        <div><span className="lbl">K8s Rev:</span> <span className="val">{i?.k8sVersion ?? '…'}</span></div>
-        <div><span className="lbl">CPU:</span> <span className={`val ${(i?.cpu ?? 0) > 80 ? 'hot' : ''}`}>{pct(i?.cpu)}</span></div>
-        <div><span className="lbl">MEM:</span> <span className={`val ${(i?.mem ?? 0) > 80 ? 'hot' : ''}`}>{pct(i?.mem)}</span></div>
+        <div>
+          <span className="lbl">Context:</span> <span className="val">{i?.context ?? app.ctx}</span>
+        </div>
+        <div>
+          <span className="lbl">Cluster:</span> <span className="val">{i?.cluster ?? '…'}</span>
+        </div>
+        <div>
+          <span className="lbl">User:</span> <span className="val">{i?.user ?? '…'}</span>
+        </div>
+        <div>
+          <span className="lbl">K9web Rev:</span> <span className="val">v{VERSION}</span>
+        </div>
+        <div>
+          <span className="lbl">K8s Rev:</span> <span className="val">{i?.k8sVersion ?? '…'}</span>
+        </div>
+        <div>
+          <span className="lbl">CPU:</span>{' '}
+          <span className={`val ${(i?.cpu ?? 0) > 80 ? 'hot' : ''}`}>{pct(i?.cpu)}</span>
+        </div>
+        <div>
+          <span className="lbl">MEM:</span>{' '}
+          <span className={`val ${(i?.mem ?? 0) > 80 ? 'hot' : ''}`}>{pct(i?.mem)}</span>
+        </div>
       </div>
       {nsKeys.length > 0 && (
         <div className="hints ns">

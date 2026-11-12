@@ -54,7 +54,18 @@ export type ViewSpec =
   | { kind: 'describe'; gvr: string; ns?: string; name: string }
   | { kind: 'edit'; gvr: string; ns?: string; name: string }
   | { kind: 'containers'; ns: string; pod: string }
-  | { kind: 'logs'; ns: string; pod: string; container?: string; previous?: boolean; allContainers?: boolean }
+  | {
+      kind: 'logs';
+      ns: string;
+      pod: string;
+      container?: string;
+      previous?: boolean;
+      allContainers?: boolean;
+      /** Multi-pod mode: stream all pods matching this selector (`pod` is then only a label). */
+      labelSelector?: string;
+      /** Title override for multi-pod logs, e.g. "deploy/nginx". */
+      title?: string;
+    }
   | { kind: 'shell'; ns: string; pod: string; container?: string }
   | { kind: 'contexts' }
   | { kind: 'text'; title: string; text: string };

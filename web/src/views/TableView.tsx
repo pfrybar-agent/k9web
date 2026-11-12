@@ -16,7 +16,15 @@ interface TableData {
 }
 
 const SORT_KEYS: Record<string, string> = {
-  n: 'Name', a: 'Age', s: 'Status', r: 'Ready', t: 'Restarts', c: 'CPU', m: 'MEM', i: 'IP', o: 'Node',
+  n: 'Name',
+  a: 'Age',
+  s: 'Status',
+  r: 'Ready',
+  t: 'Restarts',
+  c: 'CPU',
+  m: 'MEM',
+  i: 'IP',
+  o: 'Node',
 };
 const REFRESH_MS = 2000;
 
@@ -32,7 +40,7 @@ export default function TableView({ spec }: { spec: Spec }) {
   const app = useApp();
   const host = useViewHost();
   const res = app.byGvr(spec.gvr);
-  const ns = res?.namespaced ? spec.ns ?? app.ns : undefined;
+  const ns = res?.namespaced ? (spec.ns ?? app.ns) : undefined;
   const allNs = !!res?.namespaced && (!ns || ns === 'all');
 
   const [data, setData] = useState<TableData | null>(null);
@@ -92,10 +100,11 @@ export default function TableView({ spec }: { spec: Spec }) {
     const display: { name: string; idx: number; numeric?: boolean }[] = [];
     if (allNs) display.push({ name: 'Namespace', idx: -1 });
     display.push(...cols.map((c) => ({ name: c.name, idx: c.idx })));
-    const cellText = (r: Row, idx: number) => (idx === -1 ? r.namespace ?? '' : fmtCell(r.cells[idx]));
+    const cellText = (r: Row, idx: number) => (idx === -1 ? (r.namespace ?? '') : fmtCell(r.cells[idx]));
 
     let rows = data.rows;
-    if (spec.ownerUid) rows = rows.filter((r) => r.object?.metadata?.ownerReferences?.some((o: any) => o.uid === spec.ownerUid));
+    if (spec.ownerUid)
+      rows = rows.filter((r) => r.object?.metadata?.ownerReferences?.some((o: any) => o.uid === spec.ownerUid));
     const f = host.filter;
     if (f && !f.startsWith('-l ')) {
       const inverse = f.startsWith('!');
@@ -113,7 +122,8 @@ export default function TableView({ spec }: { spec: Spec }) {
     }
 
     // sort
-    const sc = display.find((c) => c.name.toLowerCase() === sort.col.toLowerCase()) ?? display.find((c) => c.name === 'Name');
+    const sc =
+      display.find((c) => c.name.toLowerCase() === sort.col.toLowerCase()) ?? display.find((c) => c.name === 'Name');
     const dir = sort.desc ? -1 : 1;
     rows = [...rows].sort((a, b) => {
       if (sc?.name === 'Age' || sc?.name === 'Created At') {
@@ -167,16 +177,30 @@ export default function TableView({ spec }: { spec: Spec }) {
   if (res) {
     if (res.namespaced) {
       bindings.push({ key: '0', label: 'all', fn: () => app.setNs('all') });
-      app.recentNs.slice(0, 9).forEach((n, i) => bindings.push({ key: String(i + 1), label: n, fn: () => app.setNs(n) }));
+      app.recentNs
+        .slice(0, 9)
+        .forEach((n, i) => bindings.push({ key: String(i + 1), label: n, fn: () => app.setNs(n) }));
     }
     if (current) {
       bindings.push({ key: 'enter', label: 'View', fn: () => drill(app, res, current) });
       if (res.verbs.includes('get')) {
-        bindings.push({ key: 'd', label: 'Describe', fn: () => app.push({ kind: 'describe', gvr: res.gvr, ns: current.namespace, name: current.name }) });
-        bindings.push({ key: 'y', label: 'YAML', fn: () => app.push({ kind: 'yaml', gvr: res.gvr, ns: current.namespace, name: current.name }) });
+        bindings.push({
+          key: 'd',
+          label: 'Describe',
+          fn: () => app.push({ kind: 'describe', gvr: res.gvr, ns: current.namespace, name: current.name }),
+        });
+        bindings.push({
+          key: 'y',
+          label: 'YAML',
+          fn: () => app.push({ kind: 'yaml', gvr: res.gvr, ns: current.namespace, name: current.name }),
+        });
       }
       if (res.verbs.includes('update'))
-        bindings.push({ key: 'e', label: 'Edit', fn: () => app.push({ kind: 'edit', gvr: res.gvr, ns: current.namespace, name: current.name }) });
+        bindings.push({
+          key: 'e',
+          label: 'Edit',
+          fn: () => app.push({ kind: 'edit', gvr: res.gvr, ns: current.namespace, name: current.name }),
+        });
       for (const a of rowActions)
         if (a.when(res))
           bindings.push({

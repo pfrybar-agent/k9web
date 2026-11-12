@@ -3,7 +3,10 @@
 import type { ApiResource } from './types';
 
 export class ApiError extends Error {
-  constructor(public status: number, message: string) {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
     super(message);
   }
 }
@@ -67,15 +70,34 @@ export function resolveAlias(resources: ApiResource[], alias: string): ApiResour
   const a = alias.toLowerCase().trim();
   if (!a) return undefined;
   const builtin: Record<string, string> = {
-    ns: 'v1/namespaces', po: 'v1/pods', svc: 'v1/services', deploy: 'apps/v1/deployments', dp: 'apps/v1/deployments',
-    sts: 'apps/v1/statefulsets', ds: 'apps/v1/daemonsets', rs: 'apps/v1/replicasets', cm: 'v1/configmaps',
-    sec: 'v1/secrets', secret: 'v1/secrets', ev: 'v1/events', no: 'v1/nodes', node: 'v1/nodes', job: 'batch/v1/jobs',
-    cj: 'batch/v1/cronjobs', ing: 'networking.k8s.io/v1/ingresses', pvc: 'v1/persistentvolumeclaims',
-    pv: 'v1/persistentvolumes', sa: 'v1/serviceaccounts', crd: 'apiextensions.k8s.io/v1/customresourcedefinitions',
-    crds: 'apiextensions.k8s.io/v1/customresourcedefinitions', ep: 'v1/endpoints', hpa: 'autoscaling/v2/horizontalpodautoscalers',
+    ns: 'v1/namespaces',
+    po: 'v1/pods',
+    svc: 'v1/services',
+    deploy: 'apps/v1/deployments',
+    dp: 'apps/v1/deployments',
+    sts: 'apps/v1/statefulsets',
+    ds: 'apps/v1/daemonsets',
+    rs: 'apps/v1/replicasets',
+    cm: 'v1/configmaps',
+    sec: 'v1/secrets',
+    secret: 'v1/secrets',
+    ev: 'v1/events',
+    no: 'v1/nodes',
+    node: 'v1/nodes',
+    job: 'batch/v1/jobs',
+    cj: 'batch/v1/cronjobs',
+    ing: 'networking.k8s.io/v1/ingresses',
+    pvc: 'v1/persistentvolumeclaims',
+    pv: 'v1/persistentvolumes',
+    sa: 'v1/serviceaccounts',
+    crd: 'apiextensions.k8s.io/v1/customresourcedefinitions',
+    crds: 'apiextensions.k8s.io/v1/customresourcedefinitions',
+    ep: 'v1/endpoints',
+    hpa: 'autoscaling/v2/horizontalpodautoscalers',
   };
   if (builtin[a]) {
-    const r = resources.find((r) => r.gvr === builtin[a]) ?? resources.find((r) => r.name === builtin[a].split('/').pop());
+    const r =
+      resources.find((r) => r.gvr === builtin[a]) ?? resources.find((r) => r.name === builtin[a].split('/').pop());
     if (r) return r;
   }
   // fully qualified: deployments.apps / gvr form

@@ -1,0 +1,46 @@
+.logs-status {
+  padding: 0 6px 2px;
+  white-space: pre;
+  flex: none;
+}
+.logs-status .lbl {
+  color: var(--label);
+}
+.logs-status .val {
+  color: var(--value);
+}
+.logs-status .off {
+  color: var(--hint);
+}
+.logs-status .warn {
+  color: var(--row-warn);
+}
+.logsbody {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 6px;
+  color: var(--fg);
+}
+.logsbody .ll {
+  white-space: pre;
+  min-height: 1.3em;
+}
+.logsbody.wrap .ll {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.logsbody .ll .lts {
+  color: var(--hint);
+}
+.logsbody .ll.lerr {
+  color: var(--row-err);
+}
+.logsbody .ll mark {
+  background: var(--match-cur-bg);
+  color: var(--value);
+}
+.logsbody .lnote {
+  color: var(--row-done);
+  padding-top: 4px;
+}

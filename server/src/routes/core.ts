@@ -22,7 +22,16 @@ export function parseMem(q?: string): number {
   if (!m) return 0;
   const n = parseFloat(m[1]);
   const mult: Record<string, number> = {
-    '': 1, k: 1e3, M: 1e6, G: 1e9, T: 1e12, Ki: 1024, Mi: 1024 ** 2, Gi: 1024 ** 3, Ti: 1024 ** 4, m: 1e-3,
+    '': 1,
+    k: 1e3,
+    M: 1e6,
+    G: 1e9,
+    T: 1e12,
+    Ki: 1024,
+    Mi: 1024 ** 2,
+    Gi: 1024 ** 3,
+    Ti: 1024 ** 4,
+    m: 1e-3,
   };
   return n * (mult[m[2]] ?? 1);
 }
@@ -103,7 +112,11 @@ const register: Register = (app) => {
       let rows: { cells: any[]; object: any }[];
       if (table.kind === 'Table') {
         columns = table.columnDefinitions.map((c: any) => ({
-          name: c.name, type: c.type, format: c.format, priority: c.priority ?? 0, description: c.description,
+          name: c.name,
+          type: c.type,
+          format: c.format,
+          priority: c.priority ?? 0,
+          description: c.description,
         }));
         rows = (table.rows ?? []).map((r: any) => ({ cells: r.cells, object: stripObject(r.object) }));
       } else {
@@ -126,9 +139,7 @@ const register: Register = (app) => {
           const ageIdx = columns.findIndex((c) => c.name === 'Age');
           const at = ageIdx >= 0 ? ageIdx : columns.length;
           const extra =
-            gvr === 'v1/pods'
-              ? ['CPU', 'MEM', '%CPU/R', '%MEM/R', '%CPU/L', '%MEM/L']
-              : ['CPU', '%CPU', 'MEM', '%MEM'];
+            gvr === 'v1/pods' ? ['CPU', 'MEM', '%CPU/R', '%MEM/R', '%CPU/L', '%MEM/L'] : ['CPU', '%CPU', 'MEM', '%MEM'];
           columns.splice(at, 0, ...extra.map((name) => ({ name, type: 'string', priority: 0 })));
           for (const r of rows) {
             const md = r.object?.metadata ?? {};
@@ -188,7 +199,10 @@ const register: Register = (app) => {
         contentType: req.get('content-type') ?? undefined,
         body: typeof req.body === 'string' && req.body.length ? req.body : undefined,
       });
-      res.status(r.status).type(r.contentType || 'application/json').send(r.text);
+      res
+        .status(r.status)
+        .type(r.contentType || 'application/json')
+        .send(r.text);
     }),
   );
 };

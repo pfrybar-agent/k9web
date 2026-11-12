@@ -5,9 +5,20 @@ import type { Binding } from './types';
 /** Normalize a KeyboardEvent to binding syntax: "ctrl+d", "shift+d", "enter", "space", "/". */
 export function keyOf(e: KeyboardEvent): string {
   const map: Record<string, string> = {
-    Enter: 'enter', Escape: 'esc', ' ': 'space', ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left',
-    ArrowRight: 'right', PageUp: 'pgup', PageDown: 'pgdn', Home: 'home', End: 'end', Tab: 'tab',
-    Backspace: 'backspace', Delete: 'delete',
+    Enter: 'enter',
+    Escape: 'esc',
+    ' ': 'space',
+    ArrowUp: 'up',
+    ArrowDown: 'down',
+    ArrowLeft: 'left',
+    ArrowRight: 'right',
+    PageUp: 'pgup',
+    PageDown: 'pgdn',
+    Home: 'home',
+    End: 'end',
+    Tab: 'tab',
+    Backspace: 'backspace',
+    Delete: 'delete',
   };
   let k = map[e.key] ?? e.key;
   const mods: string[] = [];

@@ -2,7 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 
 export type ModalState =
   | { type: 'confirm'; msg: string; title?: string; danger?: boolean; resolve: (v: boolean | string | null) => void }
-  | { type: 'input'; msg: string; title?: string; initial: string; danger?: boolean; resolve: (v: boolean | string | null) => void };
+  | {
+      type: 'input';
+      msg: string;
+      title?: string;
+      initial: string;
+      danger?: boolean;
+      resolve: (v: boolean | string | null) => void;
+    };
 
 export default function Modal({ state, onDone }: { state: ModalState; onDone: () => void }) {
   const [v, setV] = useState(state.type === 'input' ? state.initial : '');
@@ -41,11 +48,21 @@ export default function Modal({ state, onDone }: { state: ModalState; onDone: ()
         <div className="modal-title">&lt;{state.title ?? (state.type === 'confirm' ? 'Confirm' : 'Input')}&gt;</div>
         <div className="modal-msg">{state.msg}</div>
         {state.type === 'input' && (
-          <input ref={inputRef} className="modal-input" value={v} onChange={(e) => setV(e.target.value)} spellCheck={false} />
+          <input
+            ref={inputRef}
+            className="modal-input"
+            value={v}
+            onChange={(e) => setV(e.target.value)}
+            spellCheck={false}
+          />
         )}
         <div className="modal-buttons">
-          <button className={sel === 0 ? 'sel' : ''} onClick={() => finish(true)}>OK</button>
-          <button className={sel === 1 ? 'sel' : ''} onClick={() => finish(false)}>Cancel</button>
+          <button className={sel === 0 ? 'sel' : ''} onClick={() => finish(true)}>
+            OK
+          </button>
+          <button className={sel === 1 ? 'sel' : ''} onClick={() => finish(false)}>
+            Cancel
+          </button>
         </div>
       </div>
     </div>

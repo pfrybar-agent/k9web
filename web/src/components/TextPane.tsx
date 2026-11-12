@@ -39,7 +39,10 @@ export default function TextPane({
       return new RegExp(host.filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
     }
   }, [host.filter]);
-  const matches = useMemo(() => (re ? lines.map((l, i) => (re.test(l) ? i : -1)).filter((i) => i >= 0) : []), [lines, re]);
+  const matches = useMemo(
+    () => (re ? lines.map((l, i) => (re.test(l) ? i : -1)).filter((i) => i >= 0) : []),
+    [lines, re],
+  );
 
   const jumpTo = (line: number) =>
     scroller.current?.querySelector(`[data-line="${line}"]`)?.scrollIntoView({ block: 'center' });
@@ -56,18 +59,28 @@ export default function TextPane({
     ...bindings,
     { key: 'c', label: 'Copy', fn: () => navigator.clipboard?.writeText(text) },
     { key: 'w', label: 'Toggle Wrap', fn: () => setWrap((w) => !w) },
-    { key: 'n', label: 'Next Match', hidden: true, fn: () => {
+    {
+      key: 'n',
+      label: 'Next Match',
+      hidden: true,
+      fn: () => {
         if (!matches.length) return;
         const i = (matchIdx + 1) % matches.length;
         setMatchIdx(i);
         jumpTo(matches[i]);
-      } },
-    { key: 'shift+n', label: 'Prev Match', hidden: true, fn: () => {
+      },
+    },
+    {
+      key: 'shift+n',
+      label: 'Prev Match',
+      hidden: true,
+      fn: () => {
         if (!matches.length) return;
         const i = (matchIdx - 1 + matches.length) % matches.length;
         setMatchIdx(i);
         jumpTo(matches[i]);
-      } },
+      },
+    },
     { key: 'j', label: 'Down', hidden: true, fn: () => scrollBy(20) },
     { key: 'down', label: 'Down', hidden: true, fn: () => scrollBy(20) },
     { key: 'k', label: 'Up', hidden: true, fn: () => scrollBy(-20) },

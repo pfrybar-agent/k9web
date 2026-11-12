@@ -79,7 +79,7 @@ export default function App() {
     loadInfo();
     const t = setInterval(loadInfo, 15000);
     const h = parseHash();
-    setNsState(h.ctx === ctx && h.ns ? h.ns : LS.get(`ns.${ctx}`) ?? 'default');
+    setNs(h.ctx === ctx && h.ns ? h.ns : (LS.get(`ns.${ctx}`) ?? 'default'));
     return () => {
       alive = false;
       clearInterval(t);
@@ -307,7 +307,7 @@ export default function App() {
           <Prompt
             mode={prompt}
             resources={resources}
-            initial={prompt === 'filter' ? top?.filter ?? '' : ''}
+            initial={prompt === 'filter' ? (top?.filter ?? '') : ''}
             onCancel={() => setPrompt(null)}
             onSubmit={(v) => {
               setPrompt(null);

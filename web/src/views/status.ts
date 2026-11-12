@@ -3,7 +3,8 @@ import type { ApiResource, Column, Row } from '../types';
 
 export type RowStatus = 'ok' | 'warn' | 'err' | 'done' | 'kill';
 
-const BAD = /(Error|Failed|CrashLoopBackOff|BackOff|ImagePull|ErrImage|Evicted|OOMKilled|NotReady|Lost|Unknown|Invalid|CreateContainerConfigError)/;
+const BAD =
+  /(Error|Failed|CrashLoopBackOff|BackOff|ImagePull|ErrImage|Evicted|OOMKilled|NotReady|Lost|Unknown|Invalid|CreateContainerConfigError)/;
 
 function ratio(v: any): [number, number] | null {
   const m = /^(\d+)\/(\d+)$/.exec(String(v ?? ''));

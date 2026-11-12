@@ -1,0 +1,18 @@
+.shell-box {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  padding: 2px 4px;
+  overflow: hidden;
+  background: #000;
+}
+.shell-box .xterm-viewport {
+  background: #000 !important;
+}
+.back-hint {
+  color: var(--row-warn);
+  cursor: pointer;
+}
+.back-hint:hover {
+  text-decoration: underline;
+}
