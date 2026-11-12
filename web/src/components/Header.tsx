@@ -10,11 +10,19 @@ const LOGO = [
 
 export const VERSION = '0.1.0';
 
-export default function Header({ app, bindings }: { app: AppApi; bindings: Binding[]; recentNs: string[] }) {
+export default function Header({
+  app,
+  bindings,
+  namespaceBindings = false,
+}: {
+  app: AppApi;
+  bindings: Binding[];
+  namespaceBindings?: boolean;
+}) {
   const i = app.info;
   const pct = (v: number | null | undefined) => (v === null || v === undefined ? 'n/a' : `${v}%`);
-  const nsKeys = bindings.filter((b) => /^[0-9]$/.test(b.key) && !b.hidden);
-  const hints = bindings.filter((b) => !b.hidden && !/^[0-9]$/.test(b.key));
+  const nsKeys = bindings.filter((b) => namespaceBindings && /^[0-9]$/.test(b.key) && !b.hidden);
+  const hints = bindings.filter((b) => !b.hidden && !(namespaceBindings && /^[0-9]$/.test(b.key)));
   // Split hints into columns of 6 like k9s
   const cols: Binding[][] = [];
   for (let k = 0; k < hints.length; k += 6) cols.push(hints.slice(k, k + 6));

@@ -12,7 +12,8 @@
     "format": "prettier --write server/src web/src",
     "format:check": "prettier --check server/src web/src",
     "build:server": "esbuild server/src/index.ts --bundle --platform=node --format=esm --target=node24 --outfile=dist/server/index.mjs --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\"",
-    "build:web": "vite build --config web/vite.config.ts"
+    "build:web": "vite build --config web/vite.config.ts",
+    "test": "tsx --test server/src/**/*.test.ts"
   },
   "dependencies": {
     "@kubernetes/client-node": "^2.0.2",

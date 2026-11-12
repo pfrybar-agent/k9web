@@ -67,6 +67,9 @@ export type ViewSpec =
       title?: string;
     }
   | { kind: 'shell'; ns: string; pod: string; container?: string }
+  | { kind: 'xray'; gvr: string; ns?: string }
+  | { kind: 'pulses' }
+  | { kind: 'aliases' }
   | { kind: 'contexts' }
   | { kind: 'text'; title: string; text: string };
 

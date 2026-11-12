@@ -8,9 +8,18 @@ import EditView from './EditView';
 import ContainersView from './ContainersView';
 import LogsView from './LogsView';
 import ShellView from './ShellView';
+import XrayView from './XrayView';
+import PulsesView from './PulsesView';
+import AliasesView from './AliasesView';
 
 export function renderView(spec: ViewSpec) {
   switch (spec.kind) {
+    case 'xray':
+      return <XrayView spec={spec} />;
+    case 'pulses':
+      return <PulsesView />;
+    case 'aliases':
+      return <AliasesView />;
     case 'table':
       return <TableView spec={spec} />;
     case 'contexts':

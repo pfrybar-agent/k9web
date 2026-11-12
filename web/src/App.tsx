@@ -37,6 +37,20 @@ function parseHash(): { ctx?: string; ns?: string; res?: string } {
   return { ctx: p[0] || undefined, ns: p[1] || undefined, res: p[2] || undefined };
 }
 
+const ROOT_KINDS = ['pulses', 'aliases', 'contexts'] as const;
+
+/** Root view for the hash's resource segment: "pods", "pulses", "xray:deployments", ... */
+function rootFromHash(res: string | undefined, resources: ApiResource[]): ViewSpec {
+  const kind = ROOT_KINDS.find((k) => k === res);
+  if (kind) return { kind };
+  if (res?.startsWith('xray:')) {
+    const r = resolveAlias(resources, res.slice(5));
+    if (r) return { kind: 'xray', gvr: r.gvr };
+  }
+  const r = (res && resolveAlias(resources, res)) || resolveAlias(resources, 'pods')!;
+  return { kind: 'table', gvr: r.gvr };
+}
+
 export default function App() {
   const [ctx, setCtx] = useState<string | null>(null);
   const [ns, setNsState] = useState<string>('default');
@@ -90,16 +104,15 @@ export default function App() {
   // initial root view once resources are known
   useEffect(() => {
     if (!resources.length || stack.length) return;
-    const h = parseHash();
-    const r = (h.res && resolveAlias(resources, h.res)) || resolveAlias(resources, 'pods')!;
-    setStack([{ id: nextId++, spec: { kind: 'table', gvr: r.gvr }, filter: '' }]);
+    setStack([{ id: nextId++, spec: rootFromHash(parseHash().res, resources), filter: '' }]);
   }, [resources, stack.length]);
 
   // keep URL hash in sync (root resource)
   useEffect(() => {
     if (!ctx || !stack.length) return;
     const root = stack[0].spec;
-    const res = root.kind === 'table' ? resources.find((r) => r.gvr === root.gvr)?.name : root.kind;
+    const name = (gvr: string) => resources.find((r) => r.gvr === gvr)?.name ?? '';
+    const res = root.kind === 'table' ? name(root.gvr) : root.kind === 'xray' ? `xray:${name(root.gvr)}` : root.kind;
     const h = `#/${encodeURIComponent(ctx)}/${encodeURIComponent(ns)}/${res ?? ''}`;
     if (location.hash !== h) history.replaceState(null, '', h);
   }, [ctx, ns, stack, resources]);
@@ -191,6 +204,26 @@ export default function App() {
         if (args[0]) return switchContext(args[0]);
         return reset({ kind: 'contexts' });
       }
+      if (c === 'aliases') return reset({ kind: 'aliases' });
+      if (c === 'pulses' || c === 'pu') return reset({ kind: 'pulses' });
+      if (c === 'xray') {
+        const resource = resolveAlias(resources, args[0] ?? 'deploy');
+        const supported = [
+          'deployments',
+          'statefulsets',
+          'daemonsets',
+          'replicasets',
+          'jobs',
+          'cronjobs',
+          'services',
+          'pods',
+          'namespaces',
+        ];
+        if (!resource || !supported.includes(resource.name))
+          return flash('Usage: :xray <deploy|sts|ds|rs|job|cj|svc|po|ns> [namespace]', 'error');
+        if (args[1]) setNs(args[1] === '-A' ? 'all' : args[1]);
+        return reset({ kind: 'xray', gvr: resource.gvr, ns: args[1] === '-A' ? 'all' : args[1] });
+      }
       const r = resolveAlias(resources, c);
       if (!r) return flash(`Unknown command or resource: ${cmd}`, 'error');
       let labelSelector: string | undefined;
@@ -253,6 +286,10 @@ export default function App() {
         e.preventDefault();
         return setHelp(true);
       }
+      if (k === 'ctrl+a') {
+        e.preventDefault();
+        return push({ kind: 'aliases' });
+      }
       const b = st.topBindings.find((b) => b.key === k);
       if (b) {
         e.preventDefault();
@@ -267,7 +304,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [pop, setFilterFor]);
+  }, [pop, push, setFilterFor]);
 
   // ---------- render ----------
   if (fatal)
@@ -283,7 +320,7 @@ export default function App() {
   return (
     <AppCtx.Provider value={app}>
       <div className="app">
-        <Header app={app} bindings={topBindings} recentNs={recentNs} />
+        <Header app={app} bindings={topBindings} namespaceBindings={top?.spec.kind === 'table'} />
         <div className="body">
           {stack.map((s, i) => {
             const active = i === stack.length - 1;
