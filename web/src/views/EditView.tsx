@@ -1,99 +1,144 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { ViewSpec } from '../types';
 import Frame from '../components/Frame';
-import { api } from '../api';
+import { api, ApiError } from '../api';
 import { useApp } from '../appContext';
-import { useViewHost } from '../keys';
+import { useViewHost, useViewKeys } from '../keys';
+import { objectViewUrl, objectViewName } from './YamlView';
+
 type Spec = Extract<ViewSpec, { kind: 'edit' }>;
+
 export default function EditView({ spec }: { spec: Spec }) {
-  const app = useApp(),
-    host = useViewHost();
-  const [text, setText] = useState(''),
-    [original, setOriginal] = useState(''),
-    [error, setError] = useState(''),
-    [loading, setLoading] = useState(true);
-  const ref = useRef<HTMLTextAreaElement>(null);
+  const app = useApp();
+  const host = useViewHost();
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const saving = useRef(false);
+  const [text, setText] = useState('');
+  const [original, setOriginal] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const url = objectViewUrl(app.ctx, 'yaml', spec);
+  const dirty = text !== original;
+
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const q = new URLSearchParams({ gvr: spec.gvr, name: spec.name });
-      if (spec.ns) q.set('ns', spec.ns);
-      const y = await api<string>(`api/c/${encodeURIComponent(app.ctx)}/yaml?${q}`);
-      setText(y);
-      setOriginal(y);
+      const result = await api<string>(url);
+      setText(result);
+      setOriginal(result);
       setError('');
-    } catch (e: any) {
-      setError(e.message);
+    } catch (error: any) {
+      setError(error.message);
     } finally {
       setLoading(false);
     }
-  }, [app.ctx, spec]);
+  }, [url]);
+
   useEffect(() => {
-    load();
+    void load();
   }, [load]);
-  const save = async () => {
+  useEffect(() => {
+    if (host.active && !loading) textarea.current?.focus();
+  }, [host.active, loading]);
+
+  async function cancel() {
+    if (saving.current) return;
+    if (!dirty || (await app.confirm('Discard unsaved changes?', { title: 'Cancel Edit' }))) app.pop();
+  }
+
+  async function reload() {
+    if (saving.current) return;
+    if (!dirty || (await app.confirm('Discard changes and reload the current resource?', { title: 'Reload' })))
+      await load();
+  }
+
+  async function save() {
+    if (loading || saving.current) return;
+    saving.current = true;
+    setBusy(true);
     try {
-      const q = new URLSearchParams({ gvr: spec.gvr, name: spec.name });
-      if (spec.ns) q.set('ns', spec.ns);
-      const result = await api<string>(`api/c/${encodeURIComponent(app.ctx)}/yaml?${q}`, {
-        method: 'PUT',
-        body: text,
-        contentType: 'application/yaml',
-      });
-      setOriginal(result);
+      await api<string>(url, { method: 'PUT', body: text, contentType: 'application/yaml' });
       app.flash(`${app.byGvr(spec.gvr)?.kind ?? 'Resource'} ${spec.name} edited`);
       app.pop();
-    } catch (e: any) {
-      setError(e.message);
+    } catch (error: unknown) {
+      setError(
+        error instanceof ApiError && error.status === 409
+          ? 'Conflict: this resource changed on the server. Reload (Ctrl+R), then reapply your changes.'
+          : error instanceof Error
+            ? error.message
+            : String(error),
+      );
+    } finally {
+      saving.current = false;
+      setBusy(false);
     }
-  };
-  useEffect(() => {
+  }
+
+  function insertSpaces() {
+    const element = textarea.current;
+    if (!element) return;
+    const { selectionStart: start, selectionEnd: end } = element;
+    setText(text.slice(0, start) + '  ' + text.slice(end));
+    requestAnimationFrame(() => element.setSelectionRange(start + 2, start + 2));
+  }
+
+  function handleKey(event: KeyboardEvent<HTMLDivElement>) {
     if (!host.active) return;
-    const key = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        if (text !== original)
-          void app.confirm('Discard unsaved changes?', { title: 'Cancel Edit' }).then((ok) => ok && app.pop());
-        else app.pop();
-      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
-        e.preventDefault();
-        void save();
-      } else if (e.key === 'Tab') {
-        e.preventDefault();
-        const el = ref.current;
-        if (!el) return;
-        const a = el.selectionStart,
-          b = el.selectionEnd;
-        const n = text.slice(0, a) + '  ' + text.slice(b);
-        setText(n);
-        requestAnimationFrame(() => el.setSelectionRange(a + 2, a + 2));
-      }
-    };
-    window.addEventListener('keydown', key);
-    return () => window.removeEventListener('keydown', key);
-  }, [host.active, text, original, app]);
+    const modified = event.ctrlKey || event.metaKey;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      void cancel();
+    } else if (modified && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      void save();
+    } else if (modified && event.key.toLowerCase() === 'r') {
+      event.preventDefault();
+      void reload();
+    } else if (event.key === 'Tab' && event.target === textarea.current) {
+      event.preventDefault();
+      insertSpaces();
+    }
+  }
+
+  useViewKeys([
+    { key: 'ctrl+s', label: 'Save', fn: save },
+    { key: 'ctrl+r', label: 'Reload', fn: reload },
+    { key: 'esc', label: 'Cancel', fn: cancel },
+  ]);
+
   return (
     <Frame
       title={
         <>
-          <span className="t-kind">Edit</span>({app.byGvr(spec.gvr)?.kind ?? spec.gvr}/{spec.ns ?? app.ns}/{spec.name})
+          <span className="t-kind">Edit</span>({objectViewName(app.byGvr(spec.gvr)?.kind ?? spec.gvr, spec)})
+          {dirty ? ' *' : ''}
         </>
       }
     >
       <div
         data-capture-keys
         className="edit-view"
+        onKeyDown={handleKey}
         style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}
       >
-        {error && <div className="err">{error}</div>}
+        {error && (
+          <div className="err" role="alert">
+            {error}
+          </div>
+        )}
+        {busy && <div className="dim">Saving…</div>}
         {loading ? (
           <div className="dim">Loading…</div>
         ) : (
           <textarea
-            ref={ref}
+            ref={textarea}
+            aria-label="Resource YAML"
             spellCheck={false}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            readOnly={busy}
+            onChange={(event) => setText(event.target.value)}
             autoFocus
             style={{
               flex: 1,

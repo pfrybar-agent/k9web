@@ -7,3 +7,9 @@ npm-debug.log*
 .env.*
 deploy
 README.md
+.agents
+.codex
+.aws
+shots
+coverage
+*.log

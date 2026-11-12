@@ -1,60 +1,77 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { ViewSpec } from '../types';
 import TextPane from '../components/TextPane';
 import { api } from '../api';
 import { useApp } from '../appContext';
 import { useViewHost } from '../keys';
+import { objectViewUrl, objectViewName } from './YamlView';
+
 type Spec = Extract<ViewSpec, { kind: 'describe' }>;
+
+function colorizeDescribe(line: string) {
+  // A field label has a single separator, followed by whitespace or end of line.
+  // Excludes event rows, URLs, image tags, timestamps, and map entries containing '='.
+  const match = /^(\s*[A-Za-z0-9_][A-Za-z0-9_./()-]*(?: [A-Za-z0-9_./()-]+)*:)(?=\s|$)(.*)$/.exec(line);
+  return match ? (
+    <>
+      <span className="y-key">{match[1]}</span>
+      {match[2]}
+    </>
+  ) : (
+    line
+  );
+}
+
 export default function DescribeView({ spec }: { spec: Spec }) {
-  const app = useApp(),
-    host = useViewHost();
-  const [text, setText] = useState(''),
-    [error, setError] = useState<string | null>(null),
-    [loading, setLoading] = useState(true);
-  const load = useCallback(async () => {
-    try {
-      const q = new URLSearchParams({ gvr: spec.gvr, name: spec.name });
-      if (spec.ns) q.set('ns', spec.ns);
-      setText(await api<string>(`api/c/${encodeURIComponent(app.ctx)}/describe?${q}`));
-      setError(null);
-    } catch (e: any) {
-      setError(e.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [app.ctx, spec]);
+  const app = useApp();
+  const host = useViewHost();
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
+  const url = objectViewUrl(app.ctx, 'describe', spec);
+
   useEffect(() => {
     if (!host.active) return;
-    load();
-    const t = setInterval(load, 2500);
-    return () => clearInterval(t);
-  }, [load, host.active]);
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const result = await api<string>(url);
+        if (!cancelled) {
+          setText(result);
+          setError(null);
+        }
+      } catch (error: any) {
+        if (!cancelled) setError(error.message);
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+          timer = setTimeout(refresh, 2500);
+        }
+      }
+    }
+    void refresh();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [url, host.active]);
+
   return (
     <TextPane
       title={
         <>
-          <span className="t-kind">Describe</span>({app.byGvr(spec.gvr)?.kind ?? spec.gvr}/{spec.ns ?? app.ns}/
-          {spec.name})
+          <span className="t-kind">Describe</span>({objectViewName(app.byGvr(spec.gvr)?.kind ?? spec.gvr, spec)})
         </>
       }
       text={text}
-      colorize={(line) => {
-        const m = /^(\s*[^:]+:)(.*)$/.exec(line);
-        return m ? (
-          <>
-            <span className="y-key">{m[1]}</span>
-            <span>{m[2]}</span>
-          </>
-        ) : (
-          line
-        );
-      }}
-      bindings={[
-        { key: 'y', label: 'YAML', fn: () => app.push({ kind: 'yaml', gvr: spec.gvr, ns: spec.ns, name: spec.name }) },
-        { key: 'e', label: 'Edit', fn: () => app.push({ kind: 'edit', gvr: spec.gvr, ns: spec.ns, name: spec.name }) },
-      ]}
+      colorize={colorizeDescribe}
       loading={loading}
       error={error}
+      bindings={[
+        { key: 'y', label: 'YAML', fn: () => app.push({ ...spec, kind: 'yaml' }) },
+        { key: 'e', label: 'Edit', fn: () => app.push({ ...spec, kind: 'edit' }) },
+      ]}
     />
   );
 }
