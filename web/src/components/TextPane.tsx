@@ -1,7 +1,33 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import Frame from './Frame';
 import { useViewHost, useViewKeys } from '../keys';
-import type { Binding } from '../types';
+import type { AppApi, Binding } from '../types';
+import { useApp } from '../appContext';
+
+/** Await clipboard permission/write; plain HTTP users can copy the selected text manually. */
+export async function copyText(text: string, element: HTMLElement | null, flash: AppApi['flash']) {
+  let failure = '';
+  if (navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      flash('Copied to clipboard');
+      return;
+    } catch (error) {
+      failure = error instanceof Error ? error.message : String(error);
+    }
+  }
+  const selection = window.getSelection();
+  if (element && selection) {
+    const range = document.createRange();
+    range.selectNodeContents(element);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+  flash(
+    `${failure ? `Copy failed: ${failure}` : 'Clipboard unavailable on this connection'}. ${element && selection ? 'Text selected; use your browser Copy command or Save.' : 'Use Save to download the text.'}`,
+    failure ? 'error' : 'warn',
+  );
+}
 
 /**
  * Scrollable read-only text viewer used by yaml/describe/text views.
@@ -26,6 +52,7 @@ export default function TextPane({
   error?: string | null;
 }) {
   const host = useViewHost();
+  const app = useApp();
   const scroller = useRef<HTMLDivElement>(null);
   const [wrap, setWrap] = useState(false);
   const [matchIdx, setMatchIdx] = useState(0);
@@ -57,7 +84,13 @@ export default function TextPane({
 
   useViewKeys([
     ...bindings,
-    { key: 'c', label: 'Copy', fn: () => navigator.clipboard?.writeText(text) },
+    {
+      key: 'c',
+      label: 'Copy',
+      fn: () => {
+        void copyText(text, scroller.current, app.flash);
+      },
+    },
     { key: 'w', label: 'Toggle Wrap', fn: () => setWrap((w) => !w) },
     {
       key: 'n',

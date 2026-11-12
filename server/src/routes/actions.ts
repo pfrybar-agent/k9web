@@ -322,9 +322,10 @@ const register: Register = (app) => {
       res.type('text/yaml').send(yamlObject(await getObject(await resolveTarget(req, req.query))));
     }),
   );
-  app.put(
-    '/api/c/:ctx/yaml',
-    wrap(async (req, res) => {
+  app.route('/api/c/:ctx/yaml').put(saveYaml).patch(saveYaml);
+
+  function saveYaml(req: Request, res: import('express').Response, next: import('express').NextFunction) {
+    return wrap(async (req, res) => {
       const target = await resolveTarget(req, req.query);
       let object: any;
       try {
@@ -335,15 +336,19 @@ const register: Register = (app) => {
       if (!object || typeof object !== 'object' || Array.isArray(object)) {
         throw new HttpError(400, 'YAML must contain an object');
       }
+      const patch = req.method === 'PATCH';
+      // JSON Patch replaces the whole edited document while requiring only patch permission.
+      // The edited resourceVersion lets Kubernetes reject concurrent changes with a conflict.
+      if (patch && !object.metadata?.resourceVersion) throw new HttpError(400, 'metadata.resourceVersion is required');
       const result = await kjson(target.ctx, {
-        method: 'PUT',
+        method: patch ? 'PATCH' : 'PUT',
         path: target.path,
-        contentType: 'application/json',
-        body: JSON.stringify(object),
+        contentType: patch ? 'application/json-patch+json' : 'application/json',
+        body: JSON.stringify(patch ? [{ op: 'replace', path: '', value: object }] : object),
       });
       res.type('text/yaml').send(yamlObject(result));
-    }),
-  );
+    })(req, res, next);
+  }
   app.post(
     '/api/c/:ctx/action/:action',
     wrap(async (req, res) => {

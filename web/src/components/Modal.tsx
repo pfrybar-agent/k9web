@@ -13,10 +13,12 @@ export type ModalState =
 
 export default function Modal({ state, onDone }: { state: ModalState; onDone: () => void }) {
   const [v, setV] = useState(state.type === 'input' ? state.initial : '');
-  const [sel, setSel] = useState(0); // 0 = OK, 1 = Cancel
+  const [sel, setSel] = useState(0); // 0 = Cancel, 1 = OK
   const inputRef = useRef<HTMLInputElement>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
+    setSel(0);
+    setV(state.type === 'input' ? state.initial : '');
     if (state.type === 'input') inputRef.current?.select();
     else boxRef.current?.focus();
   }, [state]);
@@ -35,11 +37,15 @@ export default function Modal({ state, onDone }: { state: ModalState; onDone: ()
         onKeyDown={(e) => {
           e.stopPropagation();
           if (e.key === 'Escape') finish(false);
-          else if (e.key === 'Enter') finish(sel === 0);
-          else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+          else if (e.key === 'Enter') {
+            e.preventDefault();
+            finish(e.target === inputRef.current || sel === 1);
+          } else if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
             if (state.type === 'confirm' || e.key === 'Tab') {
               e.preventDefault();
-              setSel((s) => 1 - s);
+              const next = e.target === inputRef.current ? (e.shiftKey ? 1 : 0) : 1 - sel;
+              setSel(next);
+              boxRef.current?.querySelectorAll<HTMLButtonElement>('button')[next]?.focus();
             }
           } else if (state.type === 'confirm' && (e.key === 'y' || e.key === 'Y')) finish(true);
           else if (state.type === 'confirm' && (e.key === 'n' || e.key === 'N')) finish(false);
@@ -57,11 +63,11 @@ export default function Modal({ state, onDone }: { state: ModalState; onDone: ()
           />
         )}
         <div className="modal-buttons">
-          <button className={sel === 0 ? 'sel' : ''} onClick={() => finish(true)}>
-            OK
-          </button>
-          <button className={sel === 1 ? 'sel' : ''} onClick={() => finish(false)}>
+          <button className={sel === 0 ? 'sel' : ''} onFocus={() => setSel(0)} onClick={() => finish(false)}>
             Cancel
+          </button>
+          <button className={sel === 1 ? 'sel' : ''} onFocus={() => setSel(1)} onClick={() => finish(true)}>
+            OK
           </button>
         </div>
       </div>

@@ -3,6 +3,7 @@ import type { ViewSpec } from '../types';
 import Frame from '../components/Frame';
 import { api, ApiError } from '../api';
 import { useApp } from '../appContext';
+import { editActions, useAllowed } from '../authz';
 import { useViewHost, useViewKeys } from '../keys';
 import { objectViewUrl, objectViewName } from './YamlView';
 
@@ -11,6 +12,8 @@ type Spec = Extract<ViewSpec, { kind: 'edit' }>;
 export default function EditView({ spec }: { spec: Spec }) {
   const app = useApp();
   const host = useViewHost();
+  const allowed = useAllowed(app.ctx, app.byGvr(spec.gvr), spec.ns, editActions);
+  const canEdit = editActions.some(allowed);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const saving = useRef(false);
   const [text, setText] = useState('');
@@ -54,11 +57,15 @@ export default function EditView({ spec }: { spec: Spec }) {
   }
 
   async function save() {
-    if (loading || saving.current) return;
+    if (loading || saving.current || !canEdit) return;
     saving.current = true;
     setBusy(true);
     try {
-      await api<string>(url, { method: 'PUT', body: text, contentType: 'application/yaml' });
+      await api<string>(url, {
+        method: allowed(editActions[0]) ? 'PUT' : 'PATCH',
+        body: text,
+        contentType: 'application/yaml',
+      });
       app.flash(`${app.byGvr(spec.gvr)?.kind ?? 'Resource'} ${spec.name} edited`);
       app.pop();
     } catch (error: unknown) {
@@ -103,7 +110,7 @@ export default function EditView({ spec }: { spec: Spec }) {
   }
 
   useViewKeys([
-    { key: 'ctrl+s', label: 'Save', fn: save },
+    ...(canEdit ? [{ key: 'ctrl+s', label: 'Save', fn: save }] : []),
     { key: 'ctrl+r', label: 'Reload', fn: reload },
     { key: 'esc', label: 'Cancel', fn: cancel },
   ]);
@@ -128,6 +135,7 @@ export default function EditView({ spec }: { spec: Spec }) {
             {error}
           </div>
         )}
+        {!canEdit && <div className="err">Permission denied: this resource is read-only.</div>}
         {busy && <div className="dim">Saving…</div>}
         {loading ? (
           <div className="dim">Loading…</div>
@@ -137,7 +145,7 @@ export default function EditView({ spec }: { spec: Spec }) {
             aria-label="Resource YAML"
             spellCheck={false}
             value={text}
-            readOnly={busy}
+            readOnly={busy || !canEdit}
             onChange={(event) => setText(event.target.value)}
             autoFocus
             style={{

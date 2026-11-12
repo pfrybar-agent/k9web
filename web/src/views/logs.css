@@ -1,6 +1,6 @@
 .logs-status {
   padding: 0 6px 2px;
-  white-space: pre;
+  white-space: normal;
   flex: none;
 }
 .logs-status .lbl {
@@ -43,4 +43,25 @@
 .logsbody .lnote {
   color: var(--row-done);
   padding-top: 4px;
+}
+
+body.logs-fullscreen .app > .header,
+body.logs-fullscreen .app .crumbs {
+  display: none;
+}
+.logs-status .range {
+  border: 0;
+  padding: 0 4px;
+  background: none;
+  color: var(--hint);
+  font: inherit;
+  cursor: pointer;
+}
+.logs-status .range.active,
+.logs-status .range:hover {
+  color: var(--value);
+  text-decoration: underline;
+}
+.logsbody .lmarker {
+  color: var(--label);
 }

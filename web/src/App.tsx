@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, resolveAlias } from './api';
+import { parseCommand, type Command } from './command';
 import { keyOf, ViewHost, type ViewHostCtx } from './keys';
 import type { ApiResource, AppApi, Binding, ClusterInfo, FlashLevel, ViewSpec } from './types';
 import { AppCtx } from './appContext';
@@ -47,7 +48,8 @@ function rootFromHash(res: string | undefined, resources: ApiResource[]): ViewSp
     const r = resolveAlias(resources, res.slice(5));
     if (r) return { kind: 'xray', gvr: r.gvr };
   }
-  const r = (res && resolveAlias(resources, res)) || resolveAlias(resources, 'pods')!;
+  const r = (res && resolveAlias(resources, res)) || resolveAlias(resources, 'pods');
+  if (!r) throw new Error('Pods are not available in this context');
   return { kind: 'table', gvr: r.gvr };
 }
 
@@ -66,46 +68,10 @@ export default function App() {
   const [fatal, setFatal] = useState<string | null>(null);
 
   const top = stack[stack.length - 1];
-
-  // ---------- bootstrapping ----------
-  useEffect(() => {
-    api<{ current: string; contexts: { name: string }[] }>('api/contexts')
-      .then((c) => {
-        const h = parseHash();
-        const want = h.ctx ?? LS.get('ctx') ?? c.current;
-        setCtx(c.contexts.some((x) => x.name === want) ? want : c.current || '_');
-      })
-      .catch((e) => setFatal(String(e.message ?? e)));
-  }, []);
-
-  useEffect(() => {
-    if (!ctx) return;
-    let alive = true;
-    setResources([]);
-    setInfo(null);
-    api<ApiResource[]>(`api/c/${encodeURIComponent(ctx)}/resources`)
-      .then((r) => alive && setResources(r))
-      .catch((e) => flash(`discovery failed: ${e.message}`, 'error'));
-    const loadInfo = () =>
-      api<ClusterInfo>(`api/c/${encodeURIComponent(ctx)}/info`)
-        .then((i) => alive && setInfo(i))
-        .catch(() => {});
-    loadInfo();
-    const t = setInterval(loadInfo, 15000);
-    const h = parseHash();
-    setNs(h.ctx === ctx && h.ns ? h.ns : (LS.get(`ns.${ctx}`) ?? 'default'));
-    return () => {
-      alive = false;
-      clearInterval(t);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ctx]);
-
-  // initial root view once resources are known
-  useEffect(() => {
-    if (!resources.length || stack.length) return;
-    setStack([{ id: nextId++, spec: rootFromHash(parseHash().res, resources), filter: '' }]);
-  }, [resources, stack.length]);
+  const contextLoad = useRef<{ generation: number; controller?: AbortController }>({ generation: 0 });
+  const infoGeneration = useRef(0);
+  const ctxRef = useRef(ctx);
+  ctxRef.current = ctx;
 
   // keep URL hash in sync (root resource)
   useEffect(() => {
@@ -125,35 +91,123 @@ export default function App() {
     flashTimer.current = window.setTimeout(() => setFlashMsg(null), level === 'error' ? 8000 : 4000);
   }, []);
 
-  const setNs = useCallback(
-    (n: string) => {
-      setNsState(n);
-      if (ctx) LS.set(`ns.${ctx}`, n);
-      if (n !== 'all')
-        setRecentNs((prev) => {
-          const next = [n, ...prev.filter((x) => x !== n)].slice(0, 9);
-          LS.set('recentNs', JSON.stringify(next));
-          return next;
-        });
-    },
-    [ctx],
-  );
+  const setNs = useCallback((n: string) => {
+    setNsState(n);
+    if (ctxRef.current) LS.set(`ns.${ctxRef.current}`, n);
+    if (n !== 'all')
+      setRecentNs((prev) => {
+        const next = [n, ...prev.filter((x) => x !== n)].slice(0, 9);
+        LS.set('recentNs', JSON.stringify(next));
+        return next;
+      });
+  }, []);
 
   const push = useCallback((v: ViewSpec) => setStack((s) => [...s, { id: nextId++, spec: v, filter: '' }]), []);
   const pop = useCallback(() => setStack((s) => (s.length > 1 ? s.slice(0, -1) : s)), []);
   const reset = useCallback((v: ViewSpec) => setStack([{ id: nextId++, spec: v, filter: '' }]), []);
 
+  // A context is committed only after validation and discovery succeed. Failed or
+  // superseded requests never change the stack, hash, namespace or saved context.
+  const changeContext = useCallback(
+    async (
+      c: string,
+      prepare?: (resources: ApiResource[]) => { spec: ViewSpec; filter: string; namespace?: string },
+    ) => {
+      contextLoad.current.controller?.abort();
+      const controller = new AbortController();
+      const generation = ++contextLoad.current.generation;
+      contextLoad.current.controller = controller;
+      const current = () => !controller.signal.aborted && generation === contextLoad.current.generation;
+      try {
+        const contexts = await api<{ contexts: { name: string }[] }>('api/contexts', { signal: controller.signal });
+        if (!contexts.contexts.some((entry) => entry.name === c)) throw new Error(`Unknown context: ${c}`);
+        const [discovered, cluster] = await Promise.all([
+          api<ApiResource[]>(`api/c/${encodeURIComponent(c)}/resources`, { signal: controller.signal }),
+          api<ClusterInfo>(`api/c/${encodeURIComponent(c)}/info`, { signal: controller.signal }),
+        ]);
+        if (!current()) return;
+        const root = prepare?.(discovered) ?? { spec: rootFromHash('pods', discovered), filter: '' };
+        const namespace = root.namespace ?? LS.get(`ns.${c}`) ?? cluster.namespace ?? 'default';
+        infoGeneration.current++;
+        ctxRef.current = c;
+        setCtx(c);
+        setInfo(cluster);
+        setResources(discovered);
+        setNs(namespace);
+        setStack([{ id: nextId++, spec: root.spec, filter: root.filter }]);
+        setBindings({});
+        LS.set('ctx', c);
+        flash(`Switched context to ${c}`);
+      } catch (error: any) {
+        if (current()) flash(`Context switch failed: ${error.message}`, 'error');
+      }
+    },
+    [flash, setNs],
+  );
   const switchContext = useCallback(
     (c: string) => {
-      LS.set('ctx', c);
-      setStack([]);
-      setBindings({});
-      history.replaceState(null, '', '#/' + encodeURIComponent(c));
-      setCtx(c);
-      flash(`Switched context to ${c}`);
+      void changeContext(c);
     },
-    [flash],
+    [changeContext],
   );
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const generation = ++contextLoad.current.generation;
+    contextLoad.current.controller = controller;
+    const current = () => !controller.signal.aborted && generation === contextLoad.current.generation;
+    async function boot() {
+      try {
+        const contexts = await api<{ current: string; contexts: { name: string }[] }>('api/contexts', {
+          signal: controller.signal,
+        });
+        const hash = parseHash();
+        const want = hash.ctx ?? LS.get('ctx') ?? contexts.current;
+        const c = contexts.contexts.some((entry) => entry.name === want) ? want : contexts.current || '_';
+        const [discovered, cluster] = await Promise.all([
+          api<ApiResource[]>(`api/c/${encodeURIComponent(c)}/resources`, { signal: controller.signal }),
+          api<ClusterInfo>(`api/c/${encodeURIComponent(c)}/info`, { signal: controller.signal }),
+        ]);
+        if (!current()) return;
+        infoGeneration.current++;
+        ctxRef.current = c;
+        setCtx(c);
+        setInfo(cluster);
+        setResources(discovered);
+        setNs(hash.ctx === c && hash.ns ? hash.ns : (LS.get(`ns.${c}`) ?? cluster.namespace ?? 'default'));
+        setStack([{ id: nextId++, spec: rootFromHash(hash.res, discovered), filter: '' }]);
+      } catch (error: any) {
+        if (current()) setFatal(error.message);
+      }
+    }
+    void boot();
+    return () => {
+      controller.abort();
+      contextLoad.current.controller?.abort();
+    };
+  }, [setNs]);
+
+  useEffect(() => {
+    if (!ctx) return;
+    const controller = new AbortController();
+    const generation = ++infoGeneration.current;
+    let timer: ReturnType<typeof setTimeout>;
+    async function loadInfo() {
+      try {
+        const cluster = await api<ClusterInfo>(`api/c/${encodeURIComponent(ctx!)}/info`, { signal: controller.signal });
+        if (!controller.signal.aborted && ctxRef.current === ctx && generation === infoGeneration.current)
+          setInfo(cluster);
+      } catch {
+        /* Keep the last successful sample on transient failures. */
+      }
+      if (!controller.signal.aborted) timer = setTimeout(loadInfo, 15000);
+    }
+    timer = setTimeout(loadInfo, 15000);
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [ctx, resources]);
 
   const confirm = useCallback(
     (msg: string, opts?: { danger?: boolean; title?: string }) =>
@@ -194,47 +248,28 @@ export default function App() {
   // ---------- commands ----------
   const runCommand = useCallback(
     (raw: string) => {
-      const parts = raw.trim().split(/\s+/).filter(Boolean);
-      if (!parts.length) return;
-      const [cmd, ...args] = parts;
-      const c = cmd.toLowerCase();
-      if (c === 'q' || c === 'quit' || c === 'q!') return flash('Close the tab to quit ;)');
-      if (c === 'help' || c === '?') return setHelp(true);
-      if (c === 'ctx' || c === 'context' || c === 'contexts') {
-        if (args[0]) return switchContext(args[0]);
-        return reset({ kind: 'contexts' });
+      try {
+        const command = parseCommand(raw);
+        if (!command) return;
+        const c = command.name;
+        if (c === 'q' || c === 'quit' || c === 'q!') return flash('Close the tab to quit ;)');
+        if (c === 'help' || c === '?') return setHelp(true);
+        if (c === 'ctx' || c === 'context' || c === 'contexts') {
+          if (command.context) return switchContext(command.context);
+          return reset({ kind: 'contexts' });
+        }
+        if (c === 'aliases') return reset({ kind: 'aliases' });
+        if (c === 'pulses' || c === 'pu') return reset({ kind: 'pulses' });
+        const prepare = (discovered: ApiResource[]) => commandView(command, discovered);
+        if (command.context) return void changeContext(command.context, prepare);
+        const root = prepare(resources);
+        if (root.namespace) setNs(root.namespace);
+        setStack([{ id: nextId++, spec: root.spec, filter: root.filter }]);
+      } catch (error: any) {
+        flash(error.message, 'error');
       }
-      if (c === 'aliases') return reset({ kind: 'aliases' });
-      if (c === 'pulses' || c === 'pu') return reset({ kind: 'pulses' });
-      if (c === 'xray') {
-        const resource = resolveAlias(resources, args[0] ?? 'deploy');
-        const supported = [
-          'deployments',
-          'statefulsets',
-          'daemonsets',
-          'replicasets',
-          'jobs',
-          'cronjobs',
-          'services',
-          'pods',
-          'namespaces',
-        ];
-        if (!resource || !supported.includes(resource.name))
-          return flash('Usage: :xray <deploy|sts|ds|rs|job|cj|svc|po|ns> [namespace]', 'error');
-        if (args[1]) setNs(args[1] === '-A' ? 'all' : args[1]);
-        return reset({ kind: 'xray', gvr: resource.gvr, ns: args[1] === '-A' ? 'all' : args[1] });
-      }
-      const r = resolveAlias(resources, c);
-      if (!r) return flash(`Unknown command or resource: ${cmd}`, 'error');
-      let labelSelector: string | undefined;
-      for (let i = 0; i < args.length; i++) {
-        if (args[i] === '-l' && args[i + 1]) labelSelector = args[++i];
-        else if (args[i] === '-A' || args[i] === 'all') setNs('all');
-        else if (r.namespaced) setNs(args[i]);
-      }
-      reset({ kind: 'table', gvr: r.gvr, labelSelector });
     },
-    [resources, reset, flash, setNs, switchContext],
+    [resources, reset, flash, setNs, switchContext, changeContext],
   );
 
   // ---------- keyboard ----------
@@ -261,6 +296,7 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey) return;
       const st = keyState.current;
       if (st.modal || st.prompt) return; // handled by their own inputs
       const t = e.target as HTMLElement | null;
@@ -367,4 +403,39 @@ export default function App() {
       </div>
     </AppCtx.Provider>
   );
+}
+
+/** Resolve command scope before applying any of it. */
+function commandView(
+  command: Command,
+  resources: ApiResource[],
+): { spec: ViewSpec; filter: string; namespace?: string } {
+  const { name, namespace, labelSelector, filter = '' } = command;
+  if (name === 'xray') {
+    const resource = resolveAlias(resources, command.topic ?? 'deploy');
+    const supported = [
+      'deployments',
+      'statefulsets',
+      'daemonsets',
+      'replicasets',
+      'jobs',
+      'cronjobs',
+      'services',
+      'pods',
+      'namespaces',
+    ];
+    if (!resource || !supported.includes(resource.name) || labelSelector || filter)
+      throw new Error('Usage: :xray <deploy|sts|ds|rs|job|cj|svc|po|ns> [namespace]');
+    return { spec: { kind: 'xray', gvr: resource.gvr, ns: namespace }, filter, namespace };
+  }
+  const resource = resolveAlias(resources, name);
+  if (!resource) throw new Error(`Unknown command or resource: ${name}`);
+  if (resource.name === 'namespaces' && namespace) {
+    const pods = resolveAlias(resources, 'pods');
+    if (!pods) throw new Error('Pods are not available in this context');
+    return { spec: { kind: 'table', gvr: pods.gvr, labelSelector }, filter, namespace };
+  }
+  if (namespace && !resource.namespaced)
+    throw new Error(`${resource.kind} is cluster-scoped; namespace arguments are not supported`);
+  return { spec: { kind: 'table', gvr: resource.gvr, labelSelector }, filter, namespace };
 }

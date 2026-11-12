@@ -14,6 +14,7 @@ interface Tile {
   error?: string;
 }
 interface Snapshot {
+  namespace: string;
   tiles: Tile[];
   cpu: number | null;
   mem: number | null;
@@ -58,36 +59,43 @@ function Sparkline({
 export default function PulsesView() {
   const app = useApp();
   const host = useViewHost();
-  const { data, error } = useSnapshot<Snapshot>(`api/c/${encodeURIComponent(app.ctx)}/pulses`, host.active);
+  const scope = `${app.ctx}/${app.ns}`;
+  const { data, error } = useSnapshot<Snapshot>(
+    `api/c/${encodeURIComponent(app.ctx)}/pulses?ns=${encodeURIComponent(app.ns)}`,
+    host.active,
+  );
   const [cursor, setCursor] = useState(0);
-  const [history, setHistory] = useState<Sample[]>([]);
+  const [histories, setHistories] = useState<Record<string, Sample[]>>({});
+  const history = histories[scope] ?? [];
   useEffect(() => {
-    if (!data) return;
-    setHistory((previous) =>
-      previous.at(-1)?.at === data.sampledAt
-        ? previous
-        : [
-            ...previous,
-            {
-              at: data.sampledAt,
-              failing: Object.fromEntries(data.tiles.map((t) => [t.gvr, t.failing])),
-              cpu: data.cpu,
-              mem: data.mem,
-            },
-          ].slice(-60),
-    );
-  }, [data]);
+    if (!data || data.namespace !== app.ns) return;
+    setHistories((all) => {
+      const previous = all[scope] ?? [];
+      const next =
+        previous.at(-1)?.at === data.sampledAt
+          ? previous
+          : [
+              ...previous,
+              {
+                at: data.sampledAt,
+                failing: Object.fromEntries(data.tiles.map((t) => [t.gvr, t.failing])),
+                cpu: data.cpu,
+                mem: data.mem,
+              },
+            ].slice(-60);
+      return { ...all, [scope]: next };
+    });
+  }, [data, scope]);
   const tiles = data?.tiles ?? [];
   const open = (tile?: Tile) => {
     if (tile) {
-      app.setNs('all');
-      app.reset({ kind: 'table', gvr: tile.gvr });
+      app.push({ kind: 'table', gvr: tile.gvr, ns: app.byGvr(tile.gvr)?.namespaced ? app.ns : undefined });
     }
   };
   const move = (delta: number) => setCursor((c) => Math.max(0, Math.min(tiles.length - 1, c + delta)));
   useViewKeys([
     { key: 'enter', label: 'Open resource', fn: () => open(tiles[cursor]) },
-    ...tiles.map((tile, i) => ({ key: String(i + 1), label: tile.title, fn: () => open(tile) })),
+    ...tiles.slice(0, 9).map((tile, i) => ({ key: String(i + 1), label: tile.title, fn: () => open(tile) })),
     ...['j', 'down', 'right', 'tab'].map((key) => ({ key, label: 'Next tile', hidden: true, fn: () => move(1) })),
     ...['k', 'up', 'left', 'shift+tab'].map((key) => ({
       key,
@@ -102,13 +110,14 @@ export default function PulsesView() {
     <Frame
       title={
         <>
-          <span className="t-kind">Pulses</span>(<span className="t-ns">all namespaces</span>)
+          <span className="t-kind">Pulses</span>(
+          <span className="t-ns">{app.ns === 'all' ? 'all namespaces' : app.ns}</span>)
         </>
       }
     >
       <div className="pulses-scroll">
         <div className="pulse-caption">
-          Cluster health · 5s refresh · {history.length}/60 samples
+          Resource health · 5s refresh · {history.length}/60 samples
           {data && ` · ${new Date(data.sampledAt).toLocaleTimeString()}`}
         </div>
         {error && <div className="err">{error}</div>}
@@ -123,7 +132,7 @@ export default function PulsesView() {
               onDoubleClick={() => open(tile)}
             >
               <div className="pulse-title">
-                <span className="key">&lt;{i + 1}&gt;</span> {tile.title}
+                {i < 9 && <span className="key">&lt;{i + 1}&gt;</span>} {tile.title}
                 <button onClick={() => open(tile)} aria-label={`Open ${tile.title}`}>
                   ↵
                 </button>

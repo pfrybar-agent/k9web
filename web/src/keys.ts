@@ -22,7 +22,8 @@ export function keyOf(e: KeyboardEvent): string {
   };
   let k = map[e.key] ?? e.key;
   const mods: string[] = [];
-  if (e.ctrlKey || e.metaKey) mods.push('ctrl');
+  if (e.metaKey) mods.push('meta');
+  if (e.ctrlKey) mods.push('ctrl');
   if (e.altKey) mods.push('alt');
   if (k.length === 1) {
     // Letters: uppercase => shift+letter. Symbols already encode shift.

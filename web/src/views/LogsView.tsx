@@ -4,6 +4,7 @@ import { useApp } from '../appContext';
 import { useViewHost, useViewKeys } from '../keys';
 import type { Binding, ViewSpec } from '../types';
 import Frame from '../components/Frame';
+import { copyText } from '../components/TextPane';
 import './logs.css';
 
 type Spec = Extract<ViewSpec, { kind: 'logs' }>;
@@ -14,6 +15,7 @@ interface Line {
   ts: string;
   text: string;
   err?: boolean;
+  marker?: boolean;
 }
 
 const MAX_LINES = 5000;
@@ -21,13 +23,14 @@ const PREFIX_COLORS = ['#00ffff', '#ff00ff', '#98fb98', '#ffa500', '#add8e6', '#
 // Streams are always requested with timestamps; the toggle only changes what is displayed.
 const LINE_RE = /^(?:(\S+) )?(\d{4}-\d\d-\d\dT[\d:.]+Z) ?(.*)$/;
 
-const RANGES: { key: string; label: string; since?: number }[] = [
-  { key: '0', label: 'Tail' },
-  { key: '1', label: '1m', since: 60 },
-  { key: '2', label: '5m', since: 300 },
-  { key: '3', label: '15m', since: 900 },
-  { key: '4', label: '30m', since: 1800 },
-  { key: '5', label: '1h', since: 3600 },
+const RANGES: { key: string; label: string; since?: number; head?: boolean }[] = [
+  { key: '0', label: 'tail' },
+  { key: '1', label: 'head', head: true },
+  { key: '2', label: '1m', since: 60 },
+  { key: '3', label: '5m', since: 300 },
+  { key: '4', label: '15m', since: 900 },
+  { key: '5', label: '30m', since: 1800 },
+  { key: '6', label: '1h', since: 3600 },
 ];
 
 const hash = (s: string) => [...s].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
@@ -46,12 +49,21 @@ export default function LogsView({ spec }: { spec: Spec }) {
   const [autoscroll, setAutoscroll] = useState(true);
   const [timestamps, setTimestamps] = useState(false);
   const [wrap, setWrap] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [columnLock, setColumnLock] = useState(false);
   const [previous, setPrevious] = useState(!!spec.previous);
   const [range, setRange] = useState(0);
   const [session, setSession] = useState(0); // bump to reconnect
   const scroller = useRef<HTMLDivElement>(null);
   const nextId = useRef(0);
-  const lastData = useRef(Date.now());
+  const delivered = useRef<string[]>([]);
+  const cursors = useRef(new Map<string, string>());
+
+  useEffect(() => {
+    if (!host.active || !fullscreen) return;
+    document.body.classList.add('logs-fullscreen');
+    return () => document.body.classList.remove('logs-fullscreen');
+  }, [host.active, fullscreen]);
 
   const clear = useCallback(() => setLines([]), []);
 
@@ -66,7 +78,11 @@ export default function LogsView({ spec }: { spec: Spec }) {
     const open = (resume: boolean) => {
       gotEnd = false;
       setConn(resume ? 'retry' : 'connecting');
-      const since = resume ? Math.ceil((Date.now() - lastData.current) / 1000) + 1 : r.since;
+      const sinceTime = resume ? [...cursors.current.values()].sort()[0] : undefined;
+      // A transport reconnect may repeat the inclusive timestamp boundary. Preserve counts so
+      // genuinely repeated messages with the same timestamp are not discarded within a stream.
+      const replayed = new Map<string, number>();
+      if (resume) for (const raw of delivered.current) replayed.set(raw, (replayed.get(raw) ?? 0) + 1);
       ws = new WebSocket(
         wsUrl('ws/logs', {
           ctx: app.ctx,
@@ -77,17 +93,27 @@ export default function LogsView({ spec }: { spec: Spec }) {
           timestamps: true,
           allContainers: spec.allContainers,
           labelSelector: spec.labelSelector,
-          tailLines: resume ? undefined : since ? undefined : multi ? 50 : 100,
-          sinceSeconds: since,
+          head: r.head,
+          follow: !r.head && !previous,
+          tailLines: resume || r.head || r.since ? undefined : multi ? 50 : 100,
+          sinceSeconds: resume || r.head ? undefined : r.since,
+          sinceTime,
         }),
       );
       ws.onopen = () => setConn('live');
       ws.onmessage = (ev) => {
         const m = JSON.parse(ev.data);
         if (m.type === 'lines') {
-          lastData.current = Date.now();
-          const add: Line[] = m.lines.map((raw: string): Line => {
+          const fresh = (m.lines as string[]).filter((raw) => {
+            const repeats = replayed.get(raw) ?? 0;
+            if (!repeats) return true;
+            replayed.set(raw, repeats - 1);
+            return false;
+          });
+          delivered.current = [...delivered.current, ...fresh].slice(-MAX_LINES);
+          const add: Line[] = fresh.map((raw: string): Line => {
             const p = LINE_RE.exec(raw);
+            if (p) cursors.current.set(p[1] ?? '', p[2]);
             return p
               ? { id: nextId.current++, prefix: p[1] ? p[1] + ' ' : '', ts: p[2], text: p[3] }
               : { id: nextId.current++, prefix: '', ts: '', text: raw };
@@ -115,7 +141,8 @@ export default function LogsView({ spec }: { spec: Spec }) {
 
     setLines([]);
     setNote('');
-    lastData.current = Date.now();
+    delivered.current = [];
+    cursors.current.clear();
     open(false);
     return () => {
       stopped = true;
@@ -149,14 +176,17 @@ export default function LogsView({ spec }: { spec: Spec }) {
     if (!re) return lines;
     return lines.filter((l) => {
       re.lastIndex = 0;
-      return re.test(l.prefix + l.text);
+      return l.marker || re.test(l.prefix + l.text);
     });
   }, [lines, re]);
 
   // ---------- scrolling ----------
   useEffect(() => {
-    if (autoscroll && scroller.current) scroller.current.scrollTop = scroller.current.scrollHeight;
-  }, [shown, autoscroll, wrap, conn]);
+    if (autoscroll && scroller.current) {
+      scroller.current.scrollTop = scroller.current.scrollHeight;
+      if (!columnLock) scroller.current.scrollLeft = 0;
+    }
+  }, [shown, autoscroll, wrap, conn, columnLock]);
 
   const scrollBy = (dy: number) => scroller.current?.scrollBy({ top: dy });
   const page = () => (scroller.current?.clientHeight ?? 400) - 40;
@@ -167,20 +197,54 @@ export default function LogsView({ spec }: { spec: Spec }) {
 
   const text = (l: Line) => (timestamps && l.ts ? `${l.prefix}${l.ts} ${l.text}` : `${l.prefix}${l.text}`);
   const copy = () => {
-    navigator.clipboard?.writeText(shown.map(text).join('\n'));
-    app.flash('Logs copied to clipboard');
+    void copyText(shown.map(text).join('\n'), scroller.current, app.flash);
   };
+  const save = () => {
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const filename = `${spec.ns}-${spec.pod}-${spec.container ?? 'all'}-${timestamp}.log`.replace(
+      /[^a-zA-Z0-9_.-]/g,
+      '-',
+    );
+    const url = URL.createObjectURL(
+      new Blob([shown.map(text).join('\n') + '\n'], { type: 'text/plain;charset=utf-8' }),
+    );
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    app.flash(`Saved ${filename}`);
+  };
+  const mark = () =>
+    setLines((current) =>
+      [
+        ...current,
+        {
+          id: nextId.current++,
+          prefix: '',
+          ts: '',
+          text: `──────── ${new Date().toLocaleTimeString()} ────────`,
+          marker: true,
+        },
+      ].slice(-MAX_LINES),
+    );
 
   const bindings: Binding[] = [
     { key: 's', label: 'Toggle AutoScroll', fn: () => setAutoscroll((a) => !a) },
     { key: 't', label: 'Toggle Timestamps', fn: () => setTimestamps((t) => !t) },
     { key: 'w', label: 'Toggle Wrap', fn: () => setWrap((w) => !w) },
-    { key: 'ctrl+k', label: 'Clear', fn: clear },
+    { key: 'shift+c', label: 'Clear', fn: clear },
+    { key: 'f', label: 'Toggle FullScreen', fn: () => setFullscreen((f) => !f) },
+    { key: 'shift+l', label: 'Toggle ColumnLock', fn: () => setColumnLock((locked) => !locked) },
+    { key: 'ctrl+s', label: 'Save', fn: save },
+    { key: 'm', label: 'Mark', fn: mark },
     { key: 'c', label: 'Copy', fn: copy },
     ...(multi
       ? []
       : [{ key: 'p', label: previous ? 'Logs Current' : 'Logs Previous', fn: () => setPrevious((p) => !p) }]),
-    ...RANGES.map((x, i) => ({ key: x.key, label: i === 0 ? 'Tail' : x.label, hidden: i > 0, fn: () => setRange(i) })),
+    ...RANGES.map((x, i) => ({ key: x.key, label: x.label, hidden: true, fn: () => setRange(i) })),
     { key: 'r', label: 'Reconnect', hidden: true, fn: () => setSession((s) => s + 1) },
     { key: 'j', label: 'Down', hidden: true, fn: manual(() => scrollBy(20)) },
     { key: 'down', label: 'Down', hidden: true, fn: manual(() => scrollBy(20)) },
@@ -199,7 +263,7 @@ export default function LogsView({ spec }: { spec: Spec }) {
   const target = multi
     ? `${spec.ns}/${spec.title ?? spec.labelSelector}`
     : `${spec.ns}/${spec.pod}${spec.container ? ':' + spec.container : spec.allContainers ? ':all' : ''}`;
-  const mode = `${previous ? 'previous ' : ''}${RANGES[range].since ? RANGES[range].label : 'tail'}`;
+  const mode = `${previous ? 'previous ' : ''}${RANGES[range].label}`;
   const title = (
     <>
       <span className="t-kind">Logs</span>(<span className="t-ns">{target}</span>)[
@@ -238,6 +302,30 @@ export default function LogsView({ spec }: { spec: Spec }) {
         {onOff('Autoscroll', autoscroll)}
         {onOff('Timestamps', timestamps)}
         {onOff('Wrap', wrap)}
+        {onOff('ColumnLock', columnLock)}
+        <span className="lbl">Range: </span>
+        {RANGES.map((r, i) => (
+          <button
+            key={r.key}
+            type="button"
+            className={i === range ? 'range active' : 'range'}
+            onClick={() => setRange(i)}
+          >
+            {r.key}:{r.label}
+          </button>
+        ))}
+        <button type="button" className="range" onClick={() => setFullscreen((f) => !f)}>
+          {fullscreen ? 'f:restore' : 'f:fullscreen'}
+        </button>
+        <button type="button" className="range" onClick={save}>
+          Save
+        </button>
+        <button type="button" className="range" onClick={clear}>
+          Clear
+        </button>
+        <button type="button" className="range" onClick={mark}>
+          Mark
+        </button>
         {conn === 'retry' && <span className="warn">Reconnecting…</span>}
         {conn === 'connecting' && <span className="off">Connecting…</span>}
       </div>
@@ -247,7 +335,7 @@ export default function LogsView({ spec }: { spec: Spec }) {
         onWheel={(e) => e.deltaY < 0 && setAutoscroll(false)}
       >
         {shown.map((l) => (
-          <div key={l.id} className={`ll ${l.err ? 'lerr' : ''}`}>
+          <div key={l.id} className={`ll ${l.err ? 'lerr' : ''} ${l.marker ? 'lmarker' : ''}`}>
             {l.prefix && (
               <span style={{ color: PREFIX_COLORS[hash(l.prefix) % PREFIX_COLORS.length] }}>{l.prefix}</span>
             )}

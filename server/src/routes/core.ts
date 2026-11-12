@@ -36,6 +36,26 @@ export function parseMem(q?: string): number {
   return n * (mult[m[2]] ?? 1);
 }
 
+/** Missing nodes or usage values must not turn into an artificially low percentage. */
+export function completeNodeUtilization(nodes: any[], metrics: any[]): { cpu: number | null; mem: number | null } {
+  const byName = new Map(metrics.map((metric) => [metric.metadata?.name, metric]));
+  const complete =
+    nodes.length > 0 &&
+    nodes.every((node) => {
+      const usage = byName.get(node.metadata?.name)?.usage;
+      return usage?.cpu !== undefined && usage?.memory !== undefined;
+    });
+  if (!complete) return { cpu: null, mem: null };
+  const capacityCpu = nodes.reduce((sum, node) => sum + parseCpu(node.status?.allocatable?.cpu), 0);
+  const capacityMem = nodes.reduce((sum, node) => sum + parseMem(node.status?.allocatable?.memory), 0);
+  const usedCpu = nodes.reduce((sum, node) => sum + parseCpu(byName.get(node.metadata.name).usage.cpu), 0);
+  const usedMem = nodes.reduce((sum, node) => sum + parseMem(byName.get(node.metadata.name).usage.memory), 0);
+  return {
+    cpu: capacityCpu ? Math.round((usedCpu / capacityCpu) * 100) : null,
+    mem: capacityMem ? Math.round((usedMem / capacityMem) * 100) : null,
+  };
+}
+
 async function tryMetrics(ctx: string | undefined, kind: 'pods' | 'nodes', ns?: string) {
   try {
     const p = kind === 'nodes' ? '/apis/metrics.k8s.io/v1beta1/nodes' : resourcePath('metrics.k8s.io/v1beta1/pods', ns);
@@ -64,13 +84,8 @@ const register: Register = (app) => {
       let mem: number | null = null;
       const nm = await tryMetrics(ctx, 'nodes');
       if (nm) {
-        const nodes = (await kjson(ctx, { path: '/api/v1/nodes' })).items as any[];
-        const aCpu = nodes.reduce((s, n) => s + parseCpu(n.status?.allocatable?.cpu), 0);
-        const aMem = nodes.reduce((s, n) => s + parseMem(n.status?.allocatable?.memory), 0);
-        const uCpu = nm.reduce((s, n) => s + parseCpu(n.usage?.cpu), 0);
-        const uMem = nm.reduce((s, n) => s + parseMem(n.usage?.memory), 0);
-        cpu = aCpu ? Math.round((uCpu / aCpu) * 100) : null;
-        mem = aMem ? Math.round((uMem / aMem) * 100) : null;
+        const nodes = (await kjson(ctx, { path: '/api/v1/nodes' }).catch(() => ({ items: [] }))).items as any[];
+        ({ cpu, mem } = completeNodeUtilization(nodes, nm));
       }
       res.json({
         context: config.getCurrentContext(),

@@ -25,7 +25,7 @@ export function wsUrl(path: string, params: Record<string, string | number | boo
 
 export async function api<T = any>(
   path: string,
-  opts: { method?: string; body?: unknown; contentType?: string; accept?: string } = {},
+  opts: { method?: string; body?: unknown; contentType?: string; accept?: string; signal?: AbortSignal } = {},
 ): Promise<T> {
   const headers: Record<string, string> = {};
   let body: BodyInit | undefined;
@@ -39,7 +39,7 @@ export async function api<T = any>(
     }
   }
   if (opts.accept) headers['Accept'] = opts.accept;
-  const res = await fetch(apiUrl(path), { method: opts.method ?? 'GET', headers, body });
+  const res = await fetch(apiUrl(path), { method: opts.method ?? 'GET', headers, body, signal: opts.signal });
   const text = await res.text();
   if (!res.ok) {
     let msg = text;

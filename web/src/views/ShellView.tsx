@@ -79,6 +79,16 @@ export default function ShellView({ spec }: { spec: Spec }) {
       ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify({ type: 'resize', cols: term.cols, rows: term.rows }));
     ws.onopen = sendResize;
 
+    // Reserve a chord with no standard terminal meaning; Escape remains available to vim/readline.
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 'q') {
+        event.preventDefault();
+        if (event.type === 'keydown') popRef.current();
+        return false;
+      }
+      return true;
+    });
+
     term.onData((d) => {
       if (done) return popRef.current();
       if (ws.readyState === WebSocket.OPEN) ws.send(enc.encode(d));
@@ -108,9 +118,9 @@ export default function ShellView({ spec }: { spec: Spec }) {
         {spec.ns}/{spec.pod}:{spec.container}
       </span>
       ){' '}
-      <a className="back-hint" onClick={() => app.pop()}>
-        [esc] back
-      </a>
+      <button type="button" className="back-hint" onClick={() => app.pop()}>
+        [Ctrl+Shift+Q] back
+      </button>
     </>
   );
 

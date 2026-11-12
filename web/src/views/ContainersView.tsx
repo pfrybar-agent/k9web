@@ -4,12 +4,14 @@ import { useApp } from '../appContext';
 import { useViewHost, useViewKeys } from '../keys';
 import type { Binding, ViewSpec } from '../types';
 import Frame from '../components/Frame';
+import { podContainers, type ContainerKind } from '../containers';
 
 type Spec = Extract<ViewSpec, { kind: 'containers' }>;
 
 interface CRow {
   name: string;
   init: boolean;
+  kind: ContainerKind;
   image: string;
   ready: boolean;
   state: string;
@@ -39,20 +41,14 @@ function stateOf(cs: any): { state: string; status: CRow['status'] } {
 }
 
 export function containerRows(pod: any): CRow[] {
-  const statuses = new Map<string, any>(
-    [...(pod.status?.initContainerStatuses ?? []), ...(pod.status?.containerStatuses ?? [])].map((s: any) => [
-      s.name,
-      s,
-    ]),
-  );
   const started = age(pod.status?.startTime ?? pod.metadata?.creationTimestamp);
-  const build = (c: any, init: boolean): CRow => {
-    const cs = statuses.get(c.name);
+  return podContainers(pod).map(({ spec: c, status: cs, kind }): CRow => {
     const { state, status } = stateOf(cs);
     const res = c.resources ?? {};
     return {
       name: c.name,
-      init,
+      init: kind === 'init',
+      kind,
       image: c.image,
       ready: !!cs?.ready,
       state,
@@ -68,11 +64,7 @@ export function containerRows(pod: any): CRow[] {
       age: started,
       status,
     };
-  };
-  return [
-    ...(pod.spec?.initContainers ?? []).map((c: any) => build(c, true)),
-    ...(pod.spec?.containers ?? []).map((c: any) => build(c, false)),
-  ];
+  });
 }
 
 const REFRESH_MS = 2000;
@@ -166,6 +158,7 @@ export default function ContainersView({ spec }: { spec: Spec }) {
     'READY',
     'STATE',
     'INIT',
+    'EPHEMERAL',
     'RESTARTS',
     'PROBES(L:R)',
     'CPU/R',
@@ -192,7 +185,7 @@ export default function ContainersView({ spec }: { spec: Spec }) {
             <tbody>
               {rows.map((c, i) => (
                 <tr
-                  key={`${c.init}/${c.name}`}
+                  key={`${c.kind}/${c.name}`}
                   data-row={i}
                   className={`st-${c.status} ${i === cur ? 'cursor' : ''}`}
                   onClick={() => setCursor(i)}
@@ -204,6 +197,7 @@ export default function ContainersView({ spec }: { spec: Spec }) {
                   <td>{String(c.ready)}</td>
                   <td>{c.state}</td>
                   <td>{String(c.init)}</td>
+                  <td>{String(c.kind === 'ephemeral')}</td>
                   <td>{c.restarts}</td>
                   <td>{c.probes}</td>
                   <td>{c.cpuReq}</td>

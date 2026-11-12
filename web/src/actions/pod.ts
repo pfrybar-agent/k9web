@@ -1,4 +1,5 @@
 import type { AppApi, ApiResource, RowAction, Row } from '../types';
+import { podContainers, defaultContainer, shellContainers } from '../containers';
 
 const isPod = (res: ApiResource) => res.gvr === 'v1/pods';
 
@@ -27,14 +28,11 @@ function selectorOf(obj: any): string {
   return parts.join(',');
 }
 
-const containerNames = (pod: any, init = false): string[] => [
-  ...(init ? (pod?.spec?.initContainers ?? []) : []).map((c: any) => c.name),
-  ...(pod?.spec?.containers ?? []).map((c: any) => c.name),
-];
-
-/** Pick a container like k9s: single container is used directly, otherwise ask (prefilled with the first). */
-async function pickContainer(app: AppApi, row: Row, withInit: boolean): Promise<string | null> {
-  const names = containerNames(row.object, withInit);
+/** k9s bypasses the shell picker only for an annotation or one eligible container. */
+async function pickContainer(app: AppApi, row: Row): Promise<string | null> {
+  const preferred = defaultContainer(row.object);
+  if (preferred) return preferred;
+  const names = shellContainers(row.object).map((c) => c.name);
   if (names.length <= 1) return names[0] ?? null;
   const c = await app.input(`Container (${names.join(', ')})`, names[0], { title: 'Select container' });
   if (c === null) return null;
@@ -46,26 +44,19 @@ async function pickContainer(app: AppApi, row: Row, withInit: boolean): Promise<
   return pick;
 }
 
-const logs = (previous: boolean) => async (app: AppApi, _res: ApiResource, rows: Row[]) => {
+const logs = (previous: boolean) => (app: AppApi, _res: ApiResource, rows: Row[]) => {
   const row = rows[0];
   if (!row) return;
-  const names = containerNames(row.object, true);
-  // Multiple containers: ask, with "all" streaming every container.
-  let container: string | undefined = names[0];
-  if (names.length > 1) {
-    const c = await app.input(`Container (${names.join(', ')}, or "all")`, containerNames(row.object)[0], {
-      title: 'Select container',
-    });
-    if (c === null) return;
-    const pick = c.trim();
-    if (pick === 'all') {
-      app.push({ kind: 'logs', ns: row.namespace ?? app.ns, pod: row.name, allContainers: true, previous });
-      return;
-    }
-    if (pick && !names.includes(pick)) return app.flash(`Unknown container ${pick}`, 'error');
-    container = pick || containerNames(row.object)[0];
-  }
-  app.push({ kind: 'logs', ns: row.namespace ?? app.ns, pod: row.name, container, previous });
+  const containers = podContainers(row.object);
+  const container = defaultContainer(row.object) ?? (containers.length === 1 ? containers[0].name : undefined);
+  app.push({
+    kind: 'logs',
+    ns: row.namespace ?? app.ns,
+    pod: row.name,
+    container,
+    allContainers: !container,
+    previous,
+  });
 };
 
 const actions: RowAction[] = [
@@ -78,7 +69,7 @@ const actions: RowAction[] = [
     run: async (app, _res, rows) => {
       const row = rows[0];
       if (!row) return;
-      const container = await pickContainer(app, row, false);
+      const container = await pickContainer(app, row);
       if (container) app.push({ kind: 'shell', ns: row.namespace ?? app.ns, pod: row.name, container });
     },
   },

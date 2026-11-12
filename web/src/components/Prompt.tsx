@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiResource } from '../types';
 
-const EXTRA = ['ctx', 'contexts', 'help', 'quit', 'xray', 'pulses', 'pu', 'aliases'];
+const EXTRA = ['ns', 'namespace', 'ctx', 'contexts', 'help', 'quit', 'xray', 'pulses', 'pu', 'aliases'];
 
 export default function Prompt({
   mode,

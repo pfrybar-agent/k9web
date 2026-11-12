@@ -9,7 +9,8 @@ import { PassThrough } from 'node:stream';
 import * as k8s from '@kubernetes/client-node';
 import { WebSocket } from 'ws';
 import { wsRoutes, type Register } from '../app.js';
-import { kc } from '../kube.js';
+import { kc, kjson } from '../kube.js';
+import { defaultContainer, shellContainers } from '../containers.js';
 
 const DEFAULT_CMD = ['sh', '-c', 'command -v bash >/dev/null && exec bash || exec sh'];
 
@@ -28,7 +29,7 @@ async function shell(ws: WebSocket, url: URL) {
   const q = url.searchParams;
   const ns = q.get('ns') ?? 'default';
   const pod = q.get('pod') ?? '';
-  const container = q.get('container') ?? '';
+  let container = q.get('container') ?? '';
   const cmd = q.get('cmd')?.trim();
   const command = cmd ? ['sh', '-c', cmd] : DEFAULT_CMD;
   const send = (o: unknown) => ws.readyState === WebSocket.OPEN && ws.send(JSON.stringify(o));
@@ -73,6 +74,15 @@ async function shell(ws: WebSocket, url: URL) {
   ws.on('error', cleanup);
 
   try {
+    if (!container) {
+      const object = await kjson(q.get('ctx') || undefined, {
+        path: `/api/v1/namespaces/${encodeURIComponent(ns)}/pods/${encodeURIComponent(pod)}`,
+      });
+      const choices = shellContainers(object);
+      container = defaultContainer(object) ?? (choices.length === 1 ? choices[0].name : '');
+      if (!container) throw new Error('Select a container before opening a shell');
+    }
+    if (ws.readyState !== WebSocket.OPEN) return;
     upstream = await new k8s.Exec(kc(q.get('ctx') || undefined)).exec(
       ns,
       pod,

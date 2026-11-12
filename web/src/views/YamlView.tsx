@@ -3,6 +3,7 @@ import type { ViewSpec, Binding } from '../types';
 import TextPane from '../components/TextPane';
 import { api } from '../api';
 import { useApp } from '../appContext';
+import { editActions, useAllowed } from '../authz';
 
 type Spec = Extract<ViewSpec, { kind: 'yaml' }>;
 type ObjectSpec = Extract<ViewSpec, { kind: 'yaml' | 'describe' | 'edit' }>;
@@ -64,6 +65,8 @@ export function colorizeYaml(line: string) {
 
 export default function YamlView({ spec }: { spec: Spec }) {
   const app = useApp();
+  const allowed = useAllowed(app.ctx, app.byGvr(spec.gvr), spec.ns, editActions);
+  const canEdit = editActions.some(allowed);
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +87,7 @@ export default function YamlView({ spec }: { spec: Spec }) {
     void load();
   }, [load]);
   const bindings: Binding[] = [
-    { key: 'e', label: 'Edit', fn: () => app.push({ ...spec, kind: 'edit' }) },
+    ...(canEdit ? [{ key: 'e', label: 'Edit', fn: () => app.push({ ...spec, kind: 'edit' }) }] : []),
     { key: 'r', label: 'Refresh', fn: load },
   ];
   return (
