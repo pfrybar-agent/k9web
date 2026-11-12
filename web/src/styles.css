@@ -1,0 +1,486 @@
+/* k9s-inspired terminal skin. All colors are tokens so a skin can override them. */
+:root {
+  --bg: #000000;
+  --fg: #5fafff; /* default text (dodgerblue-ish) */
+  --dim: #6c7a89;
+  --border: #1e90ff;
+  --title: #00ffff;
+  --title-ns: #ff00ff;
+  --title-count: #ffefd5;
+  --title-filter: #2e8b57;
+  --label: #ffa500; /* header labels */
+  --value: #ffffff;
+  --key: #1e90ff;
+  --key-ns: #ff00ff;
+  --hint: #808080;
+  --logo: #ffa500;
+  --th: #ffffff;
+  --row-ok: #00ffff; /* healthy rows: aqua */
+  --row-warn: #ff8c00;
+  --row-err: #ff4500;
+  --row-done: #778899;
+  --row-kill: #9370db;
+  --cursor-bg: #00ffff;
+  --cursor-fg: #000000;
+  --mark: #98fb98;
+  --crumb-bg: #00bfff;
+  --crumb-active-bg: #ffa500;
+  --crumb-fg: #000000;
+  --flash-info: #add8e6;
+  --flash-warn: #ffa500;
+  --flash-err: #ff4500;
+  --prompt-border: #1e90ff;
+  --prompt-fg: #ffffff;
+  --ghost: #555555;
+  --match-bg: #3a3a00;
+  --match-cur-bg: #7a6a00;
+  --yaml-key: #4682b4;
+  --yaml-val: #fffacd;
+  --modal-bg: #0a0a1a;
+  --font: 'JetBrains Mono', 'Fira Code', 'SFMono-Regular', Menlo, Consolas, 'DejaVu Sans Mono', monospace;
+  --fs: 13px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-size: var(--fs);
+  line-height: 1.45;
+  overflow: hidden;
+}
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 4px 8px;
+  gap: 4px;
+}
+
+/* ---------------- header ---------------- */
+.header {
+  display: flex;
+  gap: 28px;
+  align-items: flex-start;
+  min-height: 7.3em;
+  flex-shrink: 0;
+  overflow: hidden;
+}
+.header .info {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.header .info .lbl {
+  color: var(--label);
+  display: inline-block;
+  min-width: 7.5em;
+}
+.header .info .val {
+  color: var(--value);
+  font-weight: 600;
+}
+.header .info .val.hot {
+  color: var(--row-err);
+}
+.header .hints {
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+.hint {
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hint .lbl {
+  color: var(--hint);
+}
+.key {
+  color: var(--key);
+  font-weight: 600;
+}
+.key.ns {
+  color: var(--key-ns);
+}
+.key.danger {
+  color: var(--row-err);
+}
+.header .logo {
+  margin: 0 0 0 auto;
+  color: var(--logo);
+  font-weight: 700;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+/* ---------------- body / frames ---------------- */
+.body {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+}
+.view-slot {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+}
+.frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  margin-top: 0.7em;
+  padding: 0.7em 2px 2px;
+}
+.frame-title {
+  position: absolute;
+  top: -0.75em;
+  left: 0;
+  right: 0;
+  text-align: center;
+  pointer-events: none;
+}
+.frame-title > span {
+  background: var(--bg);
+  color: var(--title);
+  font-weight: 700;
+  padding: 0 2px;
+  pointer-events: auto;
+}
+.t-kind {
+  color: var(--title);
+}
+.t-ns {
+  color: var(--title-ns);
+}
+.t-count {
+  color: var(--title-count);
+}
+.t-filter {
+  color: var(--title-filter);
+}
+.frame-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* ---------------- resource table ---------------- */
+.table-wrap {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.rtable {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+}
+.rtable th {
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+  color: var(--th);
+  text-align: left;
+  font-weight: 700;
+  padding: 0 1.5em 0 0.5em;
+  cursor: pointer;
+  user-select: none;
+}
+.rtable th.sorted {
+  color: var(--label);
+}
+.rtable td {
+  padding: 0 1.5em 0 0.5em;
+  max-width: 60ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.rtable tr {
+  cursor: default;
+}
+.rtable tr.st-ok {
+  color: var(--row-ok);
+}
+.rtable tr.st-warn {
+  color: var(--row-warn);
+}
+.rtable tr.st-err {
+  color: var(--row-err);
+}
+.rtable tr.st-done {
+  color: var(--row-done);
+}
+.rtable tr.st-kill {
+  color: var(--row-kill);
+}
+.rtable tr.marked {
+  color: var(--mark);
+  font-weight: 700;
+}
+.rtable tr.cursor {
+  background: var(--cursor-bg);
+  color: var(--cursor-fg);
+}
+.rtable tr.st-err.cursor {
+  background: var(--row-err);
+}
+.rtable tr.st-warn.cursor {
+  background: var(--row-warn);
+}
+.rtable tr.st-done.cursor {
+  background: var(--row-done);
+}
+.rtable tr.st-kill.cursor {
+  background: var(--row-kill);
+}
+
+/* ---------------- text pane ---------------- */
+.textpane {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  padding: 0 0.5em;
+  white-space: pre;
+  color: var(--fg);
+}
+.textpane.wrap {
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+.tl {
+  min-height: 1.45em;
+}
+.tl.match {
+  background: var(--match-bg);
+}
+.tl.match.cur {
+  background: var(--match-cur-bg);
+}
+.y-key {
+  color: var(--yaml-key);
+}
+.y-val {
+  color: var(--yaml-val);
+}
+.y-dash {
+  color: var(--value);
+}
+
+/* ---------------- prompt ---------------- */
+.prompt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid var(--prompt-border);
+  padding: 2px 8px;
+  flex-shrink: 0;
+}
+.prompt.filter {
+  border-color: var(--title-filter);
+}
+.prompt .icon {
+  color: var(--label);
+}
+.prompt-field {
+  position: relative;
+  flex: 1;
+}
+.prompt input {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  outline: 0;
+  color: var(--prompt-fg);
+  caret-color: var(--prompt-fg);
+  padding: 0;
+}
+.prompt .ghost {
+  position: absolute;
+  inset: 0;
+  color: var(--ghost);
+  white-space: pre;
+  pointer-events: none;
+}
+.prompt .ghost-typed {
+  visibility: hidden;
+}
+
+/* ---------------- footer ---------------- */
+.footer {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 1.6em;
+  flex-shrink: 0;
+}
+.crumbs {
+  display: flex;
+  gap: 6px;
+}
+.crumb {
+  background: var(--crumb-bg);
+  color: var(--crumb-fg);
+  padding: 0 6px;
+  font-weight: 600;
+}
+.crumb::before {
+  content: '<';
+}
+.crumb::after {
+  content: '>';
+}
+.crumb.active {
+  background: var(--crumb-active-bg);
+}
+.flash {
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.flash.info {
+  color: var(--flash-info);
+}
+.flash.warn {
+  color: var(--flash-warn);
+}
+.flash.error {
+  color: var(--flash-err);
+}
+
+/* ---------------- modal ---------------- */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 50;
+}
+.modal {
+  background: var(--modal-bg);
+  border: 1px solid var(--border);
+  min-width: min(520px, 90vw);
+  max-width: 90vw;
+  padding: 10px 16px;
+  outline: none;
+}
+.modal.danger {
+  border-color: var(--row-err);
+}
+.modal-title {
+  color: var(--label);
+  text-align: center;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+.modal-msg {
+  color: var(--value);
+  white-space: pre-wrap;
+  margin-bottom: 10px;
+}
+.modal-input {
+  width: 100%;
+  background: #111;
+  border: 1px solid var(--border);
+  color: var(--value);
+  padding: 2px 6px;
+  outline: none;
+  margin-bottom: 10px;
+}
+.modal-buttons {
+  display: flex;
+  justify-content: center;
+  gap: 16px;
+}
+.modal-buttons button {
+  background: transparent;
+  color: var(--fg);
+  border: 1px solid var(--dim);
+  padding: 0 14px;
+  cursor: pointer;
+}
+.modal-buttons button.sel {
+  background: var(--cursor-bg);
+  color: var(--cursor-fg);
+  border-color: var(--cursor-bg);
+}
+
+/* ---------------- help ---------------- */
+.help {
+  position: absolute;
+  inset: 0;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  display: flex;
+  gap: 48px;
+  padding: 12px 20px;
+  overflow: auto;
+  z-index: 20;
+}
+.help h3 {
+  color: var(--label);
+  margin: 0 0 6px;
+  font-size: inherit;
+}
+.help-col div {
+  color: var(--hint);
+  white-space: nowrap;
+}
+
+/* ---------------- misc ---------------- */
+.dim {
+  color: var(--dim);
+  padding: 4px 8px;
+}
+.err {
+  color: var(--row-err);
+  padding: 4px 8px;
+  white-space: pre-wrap;
+}
+.loading {
+  margin: auto;
+  color: var(--dim);
+}
+.fatal {
+  padding: 2em;
+  color: var(--row-err);
+}
+
+/* Narrow screens: hide hint columns progressively, keep the table usable */
+@media (max-width: 900px) {
+  .header .logo {
+    display: none;
+  }
+}
+@media (max-width: 640px) {
+  .header .hints {
+    display: none;
+  }
+  .app {
+    padding: 4px;
+  }
+}
