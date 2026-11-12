@@ -114,10 +114,27 @@ export interface AppApi {
  * Row action contributed for table views. Shown in header hints when `when(res)` is true.
  * `rows` = marked rows if any are marked, otherwise the row under the cursor.
  */
+/**
+ * Outcome of a row action. TableView clears marks on every target row except `failed` ones
+ * (so the user can retry them) and refreshes immediately. Returning void = all succeeded.
+ */
+export interface ActionResult {
+  failed?: Row[];
+}
+
+/** Permission an action needs; checked with SelfSubjectAccessReview before the key is offered. */
+export interface ActionRequirement {
+  verb: string; // e.g. "delete", "patch", "create"
+  subresource?: string; // e.g. "scale", "exec", "log", "eviction"
+  gvr?: string; // defaults to the table's resource, e.g. "batch/v1/jobs" for cronjob trigger
+}
+
 export interface RowAction {
   key: string;
   label: string;
   danger?: boolean;
   when: (res: ApiResource) => boolean;
-  run: (app: AppApi, res: ApiResource, rows: Row[]) => void | Promise<void>;
+  /** Permissions required; the action is hidden when any is denied. */
+  requires?: ActionRequirement[];
+  run: (app: AppApi, res: ApiResource, rows: Row[]) => void | ActionResult | Promise<void | ActionResult>;
 }
